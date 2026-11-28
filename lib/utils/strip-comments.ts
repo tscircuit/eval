@@ -5,26 +5,47 @@ export const stripComments = (code: string): string => {
   let inSingle = false
   let inDouble = false
   let inTemplate = false
+  let escaped = false
 
   while (i < code.length) {
     const ch = code[i]
     const next = code[i + 1]
 
-    // Handle string/template literal states (so we don't treat comment markers inside strings as comments)
-    if (!inDouble && !inTemplate && ch === "'" && code[i - 1] !== "\\") {
-      inSingle = !inSingle
+    if (inSingle || inDouble || inTemplate) {
+      if (escaped) {
+        escaped = false
+        out += ch
+        i++
+        continue
+      }
+      if (ch === "\\") {
+        escaped = true
+        out += ch
+        i++
+        continue
+      }
+      if (inSingle && ch === "'") inSingle = false
+      else if (inDouble && ch === '"') inDouble = false
+      else if (inTemplate && ch === "`") inTemplate = false
       out += ch
       i++
       continue
     }
-    if (!inSingle && !inTemplate && ch === '"' && code[i - 1] !== "\\") {
-      inDouble = !inDouble
+
+    if (ch === "'") {
+      inSingle = true
       out += ch
       i++
       continue
     }
-    if (!inSingle && !inDouble && ch === "`" && code[i - 1] !== "\\") {
-      inTemplate = !inTemplate
+    if (ch === '"') {
+      inDouble = true
+      out += ch
+      i++
+      continue
+    }
+    if (ch === "`") {
+      inTemplate = true
       out += ch
       i++
       continue
