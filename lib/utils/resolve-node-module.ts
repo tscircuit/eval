@@ -211,13 +211,15 @@ function resolveNodeModuleInPath(
     )
     if (exportsResolution) return exportsResolution
 
-    // Try resolving through main/module fields
-    const entryPointResolution = resolvePackageEntryPoint(
-      nodeModulesPath,
-      packageJson,
-      ctx,
-    )
-    if (entryPointResolution) return entryPointResolution
+    // Try resolving through main/module fields only for package root imports
+    if (!remainingPath) {
+      const entryPointResolution = resolvePackageEntryPoint(
+        nodeModulesPath,
+        packageJson,
+        ctx,
+      )
+      if (entryPointResolution) return entryPointResolution
+    }
   }
 
   // Try resolving remaining path
