@@ -1,4 +1,4 @@
-import { normalizeFilePath } from "./normalizeFsMap"
+import { resolveTsconfigCandidate } from "./resolveTsconfigCandidate"
 import { stripComments } from "../utils/strip-comments"
 import { stripJsonTrailingCommas } from "../utils/strip-json-trailing-commas"
 
@@ -51,52 +51,43 @@ export function resolveWithTsconfigPaths(opts: {
   if (!paths) return null
   const baseUrl = tsConfig?.compilerOptions?.baseUrl || "."
 
-  const tryResolveCandidate = (candidate: string) => {
-    const normalizedCandidate = normalizeFilePath(candidate)
-    if (normalizedFilePathMap.has(normalizedCandidate)) {
-      return normalizedFilePathMap.get(normalizedCandidate)!
-    }
-    for (const ext of extensions) {
-      const withExt = `${normalizedCandidate}.${ext}`
-      if (normalizedFilePathMap.has(withExt)) {
-        return normalizedFilePathMap.get(withExt)!
-      }
-    }
-    return null
-  }
-
   for (const [alias, targets] of Object.entries(paths)) {
     // Support patterns like "@src/*" or "utils/*" and also exact matches without "*"
     const hasWildcard = alias.includes("*")
     if (hasWildcard) {
-      const [prefix, suffix] = alias.split("*")
+      const [prefix, suffix = ""] = alias.split("*")
       if (
+        importPath.length < prefix.length + suffix.length ||
         !importPath.startsWith(prefix) ||
-        !importPath.endsWith(suffix || "")
+        !importPath.endsWith(suffix)
       ) {
         continue
       }
       const starMatch = importPath.slice(
         prefix.length,
-        importPath.length - (suffix ? suffix.length : 0),
+        importPath.length - suffix.length,
       )
       for (const target of targets) {
         const replaced = target.replace("*", starMatch)
-        const candidate =
-          baseUrl && !replaced.startsWith("./") && !replaced.startsWith("/")
-            ? `${baseUrl}/${replaced}`
-            : replaced
-        const resolved = tryResolveCandidate(candidate)
+        const resolved = resolveTsconfigCandidate({
+          targetPath: replaced,
+          baseUrl,
+          tsconfigDir,
+          normalizedFilePathMap,
+          extensions,
+        })
         if (resolved) return resolved
       }
     } else {
       if (importPath !== alias) continue
       for (const target of targets) {
-        const candidate =
-          baseUrl && !target.startsWith("./") && !target.startsWith("/")
-            ? `${baseUrl}/${target}`
-            : target
-        const resolved = tryResolveCandidate(candidate)
+        const resolved = resolveTsconfigCandidate({
+          targetPath: target,
+          baseUrl,
+          tsconfigDir,
+          normalizedFilePathMap,
+          extensions,
+        })
         if (resolved) return resolved
       }
     }
@@ -132,26 +123,13 @@ export function resolveWithBaseUrl(opts: {
   const baseUrl = tsConfig?.compilerOptions?.baseUrl
   if (!baseUrl) return null
 
-  // Resolve baseUrl relative to tsconfig location
-  const baseDir = tsconfigDir || "."
-  let filePathToResolve = `${baseDir}/${baseUrl}/${importPath}`
-  // Clean up multiple slashes and leading dots
-  filePathToResolve = filePathToResolve.replace(/\/+/g, "/") // Replace multiple slashes with single slash
-  filePathToResolve = filePathToResolve.replace(/\/\.\//g, "/") // Replace /./ with /
-  const normalizedFilePath = normalizeFilePath(filePathToResolve)
-
-  if (normalizedFilePathMap.has(normalizedFilePath)) {
-    return normalizedFilePathMap.get(normalizedFilePath)!
-  }
-
-  for (const ext of extensions) {
-    const withExt = `${normalizedFilePath}.${ext}`
-    if (normalizedFilePathMap.has(withExt)) {
-      return normalizedFilePathMap.get(withExt)!
-    }
-  }
-
-  return null
+  return resolveTsconfigCandidate({
+    targetPath: importPath,
+    baseUrl,
+    tsconfigDir,
+    normalizedFilePathMap,
+    extensions,
+  })
 }
 
 export function matchesTsconfigPathPattern(
@@ -164,8 +142,12 @@ export function matchesTsconfigPathPattern(
   for (const [alias] of Object.entries(paths)) {
     const hasWildcard = alias.includes("*")
     if (hasWildcard) {
-      const [prefix, suffix] = alias.split("*")
-      if (importPath.startsWith(prefix) && importPath.endsWith(suffix || "")) {
+      const [prefix, suffix = ""] = alias.split("*")
+      if (
+        importPath.length >= prefix.length + suffix.length &&
+        importPath.startsWith(prefix) &&
+        importPath.endsWith(suffix)
+      ) {
         return true
       }
     } else {
