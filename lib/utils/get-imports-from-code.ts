@@ -1,3 +1,4 @@
+import { isOnlyInlineTypeSpecifiers } from "./is-only-inline-type-specifiers"
 import { stripComments } from "./strip-comments"
 
 export const getImportsFromCode = (code: string): string[] => {
@@ -12,23 +13,31 @@ export const getImportsFromCode = (code: string): string[] => {
   // biome-ignore lint/suspicious/noAssignInExpressions: <explanation>
   while ((match = importRegex.exec(strippedCode)) !== null) {
     const fullMatch = match[0]
-    if (/\bimport\s+type\b/.test(fullMatch)) {
+    if (
+      /\bimport\s+type\b/.test(fullMatch) ||
+      isOnlyInlineTypeSpecifiers(fullMatch)
+    ) {
       continue
     }
-    imports.push(match[1])
+    const importPath = match[1]
+    if (importPath) imports.push(importPath)
   }
 
   // Match re-exports
   const reExportRegex =
-    /^\s*export\s+(?:type\s+)?(?:\*\s+as\s+[\w$]+|\*|\{[^}]+\})\s+from\s*['"](.+?)['"]/gm
+    /(?:^|[;\n\r}])\s*export\s*(?:type\s+)?(?:\*\s*(?:as\s+[\w$]+\s*)?|\{[^}]+\})\s*from\s*['"]([^'"]+)['"]/gm
   let reExportMatch: RegExpExecArray | null
   // biome-ignore lint/suspicious/noAssignInExpressions: <explanation>
   while ((reExportMatch = reExportRegex.exec(strippedCode)) !== null) {
     const fullMatch = reExportMatch[0]
-    if (/^\s*export\s+type\b/.test(fullMatch)) {
+    if (
+      /\bexport\s+type\b/.test(fullMatch) ||
+      isOnlyInlineTypeSpecifiers(fullMatch)
+    ) {
       continue
     }
-    imports.push(reExportMatch[1])
+    const reExportPath = reExportMatch[1]
+    if (reExportPath) imports.push(reExportPath)
   }
 
   // Match CommonJS require() calls
