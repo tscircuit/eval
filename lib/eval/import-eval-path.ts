@@ -18,6 +18,7 @@ import { resolveEntrypointPath } from "./resolveEntrypointPath"
 import { resolveRelativePath } from "lib/utils/resolveRelativePath"
 import { hasPreSuppliedImport } from "./pre-supplied-imports"
 import { parseNpmSpecifier } from "lib/utils/npm-cdn-urls"
+import { dynamicallyLoadDependencyWithCdnBackup } from "lib/utils/dynamically-load-dependency-with-cdn-backup"
 
 const debug = Debug("tsci:eval:import-eval-path")
 
@@ -115,6 +116,11 @@ export async function importEvalPath(
     hasPreSuppliedImport(preSuppliedImports, importName.slice(2))
   ) {
     ctx.logger.info(`Import "${importName}" in preSuppliedImports[2]`)
+    return
+  }
+
+  if (/^(?:blob:|data:)/.test(importName)) {
+    preSuppliedImports[importName] = await import(importName)
     return
   }
 
@@ -246,6 +252,29 @@ export async function importEvalPath(
     ctx.logger.info(`resolvedNodeModulePath="${resolvedNodeModulePath}"`)
     ctx.logger.info(`importNodeModule("${importName}")`)
     return importNodeModule(importName, ctx, depth, { cwd: opts.cwd })
+  }
+
+  if (importName === "@tscircuit/ngspice-spice-engine") {
+    if (
+      ctx.fsMap["package.json"] &&
+      !isPackageDeclaredInPackageJson(importName, ctx.fsMap, {
+        cwd: opts.cwd,
+      })
+    ) {
+      throw new Error(
+        `Node module imported but not in package.json "${importName}"\n\n${ctx.logger.stringifyLogs()}`,
+      )
+    }
+    const createNgspiceSpiceEngine =
+      await dynamicallyLoadDependencyWithCdnBackup(
+        "@tscircuit/ngspice-spice-engine",
+      )
+    preSuppliedImports[importName] = {
+      __esModule: true,
+      default: createNgspiceSpiceEngine,
+      createNgspiceSpiceEngine,
+    }
+    return
   }
 
   const platform = ctx.circuit?.platform

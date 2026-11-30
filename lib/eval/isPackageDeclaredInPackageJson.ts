@@ -1,5 +1,7 @@
 import { extractBasePackageName } from "./extractBasePackageName"
 
+const TSCIRCUIT_BUNDLED_PACKAGES = new Set(["@tscircuit/ngspice-spice-engine"])
+
 function getNodeModulePackageRoot(cwd?: string): string | null {
   if (!cwd) return null
 
@@ -70,6 +72,22 @@ export function isPackageDeclaredInPackageJson(
     packageName,
     fsMap["package.json"],
   )
+
+  if (
+    rootManifestResult === false &&
+    isPackageDeclaredInManifest("tscircuit", fsMap["package.json"]) === true
+  ) {
+    const tscircuitManifestResult = isPackageDeclaredInManifest(
+      packageName,
+      fsMap["node_modules/tscircuit/package.json"],
+    )
+    if (
+      tscircuitManifestResult === true ||
+      TSCIRCUIT_BUNDLED_PACKAGES.has(extractBasePackageName(packageName))
+    ) {
+      return true
+    }
+  }
 
   if (rootManifestResult === null && packageManifestResult === null) {
     // No package.json means we can't validate - allow the import
