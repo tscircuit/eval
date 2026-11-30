@@ -1,4 +1,4 @@
-import { evalCompiledJs } from "./eval-compiled-js"
+import { evalCompiledJsAsync } from "./eval-compiled-js"
 import type { ExecutionContext } from "./execution-context"
 import { dirname } from "lib/utils/dirname"
 import Debug from "debug"
@@ -65,10 +65,11 @@ export async function importNpmPackageFromCdn(
         content,
         finalImportName || importName,
       )
-      const exports = evalCompiledJs(
-        transformedCode,
-        preSuppliedImports,
-        cwd,
+      const exports = (
+        await evalCompiledJsAsync(transformedCode, {
+          preSuppliedImports,
+          cwd,
+        })
       ).exports
 
       preSuppliedImports[importName] = exports

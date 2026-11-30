@@ -137,17 +137,25 @@ const getTransformsForFilePath = (filePath: string) => {
   return transforms
 }
 
+const rewriteDynamicRuntimeImports = (compiledCode: string) =>
+  compiledCode.replaceAll(
+    "_interopRequireWildcard(require(",
+    "globalThis.__tscircuit_dynamic_import(_interopRequireWildcard, (",
+  )
+
 export const transformWithSucrase = (code: string, filePath: string) => {
   const transforms = getTransformsForFilePath(filePath)
   const sanitizedCode = stripTypeStarExports(code)
 
   const transformCode = (codeToTransform: string) =>
-    transform(codeToTransform, {
-      filePath,
-      disableESTransforms: true,
-      production: true,
-      transforms,
-    }).code
+    rewriteDynamicRuntimeImports(
+      transform(codeToTransform, {
+        filePath,
+        disableESTransforms: true,
+        production: true,
+        transforms,
+      }).code,
+    )
 
   try {
     return transformCode(sanitizedCode)
