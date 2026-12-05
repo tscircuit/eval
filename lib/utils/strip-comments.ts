@@ -1,3 +1,11 @@
+const isEscaped = (code: string, index: number): boolean => {
+  let backslashes = 0
+  for (let k = index - 1; k >= 0 && code[k] === "\\"; k--) {
+    backslashes++
+  }
+  return backslashes % 2 === 1
+}
+
 export const stripComments = (code: string): string => {
   let out = ""
   let i = 0
@@ -5,33 +13,75 @@ export const stripComments = (code: string): string => {
   let inSingle = false
   let inDouble = false
   let inTemplate = false
+  const templateBraceStack: number[] = []
 
   while (i < code.length) {
     const ch = code[i]
     const next = code[i + 1]
 
-    // Handle string/template literal states (so we don't treat comment markers inside strings as comments)
-    if (!inDouble && !inTemplate && ch === "'" && code[i - 1] !== "\\") {
-      inSingle = !inSingle
-      out += ch
-      i++
-      continue
-    }
-    if (!inSingle && !inTemplate && ch === '"' && code[i - 1] !== "\\") {
-      inDouble = !inDouble
-      out += ch
-      i++
-      continue
-    }
-    if (!inSingle && !inDouble && ch === "`" && code[i - 1] !== "\\") {
-      inTemplate = !inTemplate
+    if (inTemplate) {
+      if (ch === "`" && !isEscaped(code, i)) {
+        inTemplate = false
+        out += ch
+        i++
+        continue
+      }
+      if (ch === "$" && next === "{" && !isEscaped(code, i)) {
+        inTemplate = false
+        templateBraceStack.push(0)
+        out += "${"
+        i += 2
+        continue
+      }
       out += ch
       i++
       continue
     }
 
-    // If we're not inside a string/template, remove comments
-    if (!inSingle && !inDouble && !inTemplate) {
+    // Handle string/template literal states (so we don't treat comment markers inside strings as comments)
+    if (!inDouble && ch === "'" && !isEscaped(code, i)) {
+      inSingle = !inSingle
+      out += ch
+      i++
+      continue
+    }
+    if (!inSingle && ch === '"' && !isEscaped(code, i)) {
+      inDouble = !inDouble
+      out += ch
+      i++
+      continue
+    }
+    if (!inSingle && !inDouble && ch === "`" && !isEscaped(code, i)) {
+      inTemplate = true
+      out += ch
+      i++
+      continue
+    }
+
+    // If we're not inside a string/template, track template ${...} braces and remove comments
+    if (!inSingle && !inDouble) {
+      if (templateBraceStack.length > 0) {
+        if (ch === "{") {
+          templateBraceStack[templateBraceStack.length - 1]++
+          out += ch
+          i++
+          continue
+        }
+        if (ch === "}") {
+          if (templateBraceStack[templateBraceStack.length - 1] === 0) {
+            templateBraceStack.pop()
+            inTemplate = true
+            out += ch
+            i++
+            continue
+          }
+          templateBraceStack[templateBraceStack.length - 1]--
+          out += ch
+          i++
+          continue
+        }
+      }
+
       // Line comment //
       if (ch === "/" && next === "/") {
         // Replace with spaces to keep column alignment; preserve newline
