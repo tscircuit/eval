@@ -106,11 +106,22 @@ export async function importEvalPath(
   const disableCdnLoading =
     ctx.disableCdnLoading || (globalThis as any).__DISABLE_CDN_LOADING__
 
-  if (hasPreSuppliedImport(preSuppliedImports, importName)) {
+  const isRelativeImport =
+    importName === "." ||
+    importName === ".." ||
+    importName.startsWith("./") ||
+    importName.startsWith("../")
+  const isRootCwd = !opts.cwd || opts.cwd === "."
+
+  if (
+    (!isRelativeImport || isRootCwd) &&
+    hasPreSuppliedImport(preSuppliedImports, importName)
+  ) {
     ctx.logger.info(`Import "${importName}" in preSuppliedImports[1]`)
     return
   }
   if (
+    isRootCwd &&
     importName.startsWith("./") &&
     hasPreSuppliedImport(preSuppliedImports, importName.slice(2))
   ) {
@@ -214,10 +225,14 @@ export async function importEvalPath(
     { tsConfig: tsConfigToUse, tsconfigDir },
   )
   if (resolvedLocalImportPath) {
-    ctx.logger.info(`importLocalFile("${resolvedLocalImportPath}")`)
-    await importLocalFile(resolvedLocalImportPath, ctx, depth)
-    // Map the original import name (which might be a tsconfig path alias) to the resolved module
-    if (importName !== resolvedLocalImportPath) {
+    if (!hasPreSuppliedImport(preSuppliedImports, resolvedLocalImportPath)) {
+      ctx.logger.info(`importLocalFile("${resolvedLocalImportPath}")`)
+      await importLocalFile(resolvedLocalImportPath, ctx, depth)
+    }
+    // Map non-relative local imports (e.g. tsconfig path aliases or baseUrl
+    // imports) to the resolved module. Relative specifiers are cwd-dependent
+    // and must not overwrite a global preSuppliedImports entry.
+    if (!isRelativeImport && importName !== resolvedLocalImportPath) {
       preSuppliedImports[importName] =
         preSuppliedImports[resolvedLocalImportPath]
     }
