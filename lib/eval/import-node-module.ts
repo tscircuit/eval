@@ -1,13 +1,14 @@
+import Debug from "debug"
 import { resolveNodeModule } from "lib/utils/resolve-node-module"
 import type { ExecutionContext } from "./execution-context"
-import { importLocalFile } from "./import-local-file"
-import Debug from "debug"
-import { isPackageDeclaredInPackageJson } from "./isPackageDeclaredInPackageJson"
+import { extractBasePackageName } from "./extractBasePackageName"
 import { getNodeModuleDirectory } from "./getNodeModuleDirectory"
 import { getPackageJsonEntrypoint } from "./getPackageJsonEntrypoint"
+import { importLocalFile } from "./import-local-file"
 import { isDistDirEmpty } from "./isDistDirEmpty"
-import { resolveEntrypointPath } from "./resolveEntrypointPath"
+import { isPackageDeclaredInPackageJson } from "./isPackageDeclaredInPackageJson"
 import { hasPreSuppliedImport } from "./pre-supplied-imports"
+import { resolveEntrypointPath } from "./resolveEntrypointPath"
 
 const debug = Debug("tsci:eval:import-node-module")
 
@@ -56,13 +57,17 @@ export const importNodeModule = async (
       )
     }
 
-    const entrypoint = getPackageJsonEntrypoint(importName, fsMap)
+    const isRootPackageImport =
+      importName === extractBasePackageName(importName)
+    if (isRootPackageImport) {
+      const entrypoint = getPackageJsonEntrypoint(importName, fsMap)
 
-    if (entrypoint?.startsWith("dist/")) {
-      if (isDistDirEmpty(importName, fsMap)) {
-        throw new Error(
-          `"${importName}" has no files in dist, it may not be built\n\n${ctx.logger.stringifyLogs()}`,
-        )
+      if (entrypoint?.startsWith("dist/")) {
+        if (isDistDirEmpty(importName, fsMap)) {
+          throw new Error(
+            `"${importName}" has no files in dist, it may not be built\n\n${ctx.logger.stringifyLogs()}`,
+          )
+        }
       }
     }
   }
@@ -143,10 +148,10 @@ export const importNodeModule = async (
     preSuppliedImports[unprefixedDirPath] =
       preSuppliedImports[resolvedNodeModulePath]
 
-    // Handle scoped packages
+    // Only map the scoped package root when resolving its root index, never subpaths
     if (unprefixedDirPath.startsWith("@")) {
       const scopeParts = unprefixedDirPath.split("/")
-      if (scopeParts.length >= 2) {
+      if (scopeParts.length === 2) {
         const scopedName = `${scopeParts[0]}/${scopeParts[1]}`
         preSuppliedImports[scopedName] =
           preSuppliedImports[resolvedNodeModulePath]

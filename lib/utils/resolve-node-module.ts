@@ -1,13 +1,16 @@
 import { dirname } from "./dirname"
 import { normalizePackageEntrypoint } from "./normalize-package-entrypoint"
 
-type ExportValue = string | Record<string, string | Record<string, string>>
+type ExportValue =
+  | string
+  | null
+  | Record<string, string | null | Record<string, string | null>>
 
 interface PackageJson {
   main?: string
   module?: string
   browser?: string | Record<string, string | false>
-  exports?: Record<string, ExportValue>
+  exports?: string | Record<string, ExportValue>
 }
 
 interface NodeResolutionContext {
@@ -86,6 +89,10 @@ function resolveConditionalExport(exportValue: ExportValue): string | null {
     return exportValue
   }
 
+  if (!exportValue || typeof exportValue !== "object") {
+    return null
+  }
+
   // Handle conditional exports - try common conditions in order of preference
   const conditions = ["import", "default", "require", "node", "browser"]
   for (const condition of conditions) {
@@ -108,28 +115,84 @@ function resolvePackageExports(
   packageJson: PackageJson,
   remainingPath: string,
   ctx: NodeResolutionContext,
-): string | null {
-  if (!packageJson.exports) return null
+): { path: string | null; blocked?: boolean } {
+  if (!packageJson.exports) return { path: null }
+
+  if (typeof packageJson.exports === "string") {
+    if (remainingPath === "") {
+      return {
+        path: resolveExportPath(nodeModulesPath, packageJson.exports, ctx),
+      }
+    }
+    return { path: null }
+  }
 
   // Handle default export condition (when no subpath)
   const defaultExport = packageJson.exports["."]
-  if (remainingPath === "" && defaultExport) {
+  if (remainingPath === "" && defaultExport !== undefined) {
+    if (defaultExport === null) return { path: null, blocked: true }
     const exportPath = resolveConditionalExport(defaultExport)
     if (exportPath) {
       const resolved = resolveExportPath(nodeModulesPath, exportPath, ctx)
-      if (resolved) return resolved
+      if (resolved) return { path: resolved }
     }
   }
 
   // Handle subpath exports
-  const subpathExport = remainingPath
-    ? packageJson.exports[`./${remainingPath}`]
-    : null
-  if (subpathExport) {
-    const exportPath = resolveConditionalExport(subpathExport)
-    if (exportPath) {
-      const resolved = resolveExportPath(nodeModulesPath, exportPath, ctx)
-      if (resolved) return resolved
+  if (remainingPath) {
+    const subpathKey = `./${remainingPath}`
+    if (Object.prototype.hasOwnProperty.call(packageJson.exports, subpathKey)) {
+      const subpathExport = packageJson.exports[subpathKey]
+      if (subpathExport === null) return { path: null, blocked: true }
+      const exportPath = resolveConditionalExport(subpathExport)
+      if (exportPath) {
+        const resolved = resolveExportPath(nodeModulesPath, exportPath, ctx)
+        if (resolved) return { path: resolved }
+      }
+    }
+
+    // Handle wildcard subpath pattern exports (most specific prefix/suffix first)
+    const patternMatches: Array<{
+      prefix: string
+      suffix: string
+      matched: string
+      exportValue: ExportValue
+    }> = []
+
+    for (const [pattern, exportValue] of Object.entries(packageJson.exports)) {
+      if (!pattern.startsWith("./")) continue
+      const starIndex = pattern.indexOf("*")
+      if (starIndex === -1 || pattern.indexOf("*", starIndex + 1) !== -1) {
+        continue
+      }
+      const prefix = pattern.slice(0, starIndex)
+      const suffix = pattern.slice(starIndex + 1)
+      if (
+        subpathKey.length >= prefix.length + suffix.length &&
+        subpathKey.startsWith(prefix) &&
+        subpathKey.endsWith(suffix)
+      ) {
+        const matched = subpathKey.slice(
+          prefix.length,
+          subpathKey.length - suffix.length,
+        )
+        patternMatches.push({ prefix, suffix, matched, exportValue })
+      }
+    }
+
+    patternMatches.sort(
+      (a, b) =>
+        b.prefix.length - a.prefix.length || b.suffix.length - a.suffix.length,
+    )
+
+    for (const match of patternMatches) {
+      if (match.exportValue === null) return { path: null, blocked: true }
+      const exportPath = resolveConditionalExport(match.exportValue)
+      if (exportPath) {
+        const substituted = exportPath.replace(/\*/g, match.matched)
+        const resolved = resolveExportPath(nodeModulesPath, substituted, ctx)
+        if (resolved) return { path: resolved }
+      }
     }
   }
 
@@ -139,11 +202,11 @@ function resolvePackageExports(
     const exportPath = resolveConditionalExport(importExport)
     if (exportPath) {
       const resolved = resolveExportPath(nodeModulesPath, exportPath, ctx)
-      if (resolved) return resolved
+      if (resolved) return { path: resolved }
     }
   }
 
-  return null
+  return { path: null }
 }
 
 function resolvePackageEntryPoint(
@@ -197,7 +260,7 @@ function resolveNodeModuleInPath(
     ? moduleParts.slice(0, 2).join("/")
     : moduleParts[0]
   const remainingPath = moduleParts.slice(scope.includes("/") ? 2 : 1).join("/")
-  const nodeModulesPath = `${searchPath === "." ? "" : `${searchPath}/`}node_modules/${scope}`
+  const nodeModulesPath = `${searchPath === "" || searchPath === "." ? "" : `${searchPath}/`}node_modules/${scope}`
 
   // Try to find package.json
   const packageJson = findPackageJson(nodeModulesPath, ctx)
@@ -209,15 +272,18 @@ function resolveNodeModuleInPath(
       remainingPath,
       ctx,
     )
-    if (exportsResolution) return exportsResolution
+    if (exportsResolution.blocked) return null
+    if (exportsResolution.path) return exportsResolution.path
 
-    // Try resolving through main/module fields
-    const entryPointResolution = resolvePackageEntryPoint(
-      nodeModulesPath,
-      packageJson,
-      ctx,
-    )
-    if (entryPointResolution) return entryPointResolution
+    // Only resolve main/module/browser entrypoints for package root imports
+    if (!remainingPath) {
+      const entryPointResolution = resolvePackageEntryPoint(
+        nodeModulesPath,
+        packageJson,
+        ctx,
+      )
+      if (entryPointResolution) return entryPointResolution
+    }
   }
 
   // Try resolving remaining path
