@@ -14,14 +14,17 @@ export const transformJsDelivrImports = (code: string): string => {
     )
 }
 
-export const dynamicallyLoadDependencyWithCdnBackup = async (
+export const dynamicallyLoadModuleWithCdnBackup = async (
   packageName: string,
+  opts: { disableCdnLoading?: boolean } = {},
 ): Promise<any> => {
   try {
     // First, try to import using Node.js resolution
-    const module = await import(packageName)
-    return module.default
+    return await import(packageName)
   } catch (e) {
+    if (opts.disableCdnLoading) {
+      throw e
+    }
     console.log(`Failed to load ${packageName} locally, trying CDN fallback...`)
     const cdnUrls = [
       `${getJscdnPackageUrl(packageName)}/+esm`,
@@ -46,8 +49,7 @@ export const dynamicallyLoadDependencyWithCdnBackup = async (
         const blob = new Blob([code], { type: "application/javascript" })
         const url = URL.createObjectURL(blob)
         try {
-          const { default: loadedModule } = await import(url)
-          return loadedModule
+          return await import(url)
         } finally {
           URL.revokeObjectURL(url)
         }
@@ -66,4 +68,11 @@ export const dynamicallyLoadDependencyWithCdnBackup = async (
 
     throw new Error(`CDN fallback for ${packageName} failed`)
   }
+}
+
+export const dynamicallyLoadDependencyWithCdnBackup = async (
+  packageName: string,
+): Promise<any> => {
+  const module = await dynamicallyLoadModuleWithCdnBackup(packageName)
+  return module.default
 }
