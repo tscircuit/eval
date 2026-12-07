@@ -1,6 +1,7 @@
-import type { WebWorkerConfiguration } from "lib/shared/types"
 import type { PlatformConfig } from "@tscircuit/props"
+import type { WebWorkerConfiguration } from "lib/shared/types"
 import { getPlatformConfig } from "./getPlatformConfig"
+import { mergePlatformConfigs } from "./mergePlatformConfigs"
 
 interface TscircuitConfigWithPlatformConfig {
   platformConfig?: Partial<PlatformConfig>
@@ -19,16 +20,16 @@ export const getPlatformConfigForTscircuitConfig = (
 
   if (!configPlatform) return undefined
 
-  const mergedConfigPlatform = {
-    ...webWorkerConfiguration.projectConfig,
-    ...configPlatform,
-  }
+  const mergedConfigPlatform = mergePlatformConfigs(
+    webWorkerConfiguration.projectConfig,
+    configPlatform,
+  )
 
   if (webWorkerConfiguration.platform) {
-    const mergedPlatform = {
-      ...webWorkerConfiguration.platform,
-      ...mergedConfigPlatform,
-    }
+    const mergedPlatform = mergePlatformConfigs(
+      webWorkerConfiguration.platform,
+      mergedConfigPlatform,
+    )
 
     if (mergedPlatform.partsEngineDisabled) {
       mergedPlatform.partsEngine = undefined
@@ -37,13 +38,13 @@ export const getPlatformConfigForTscircuitConfig = (
     return mergedPlatform
   }
 
-  const platform = {
-    ...getPlatformConfig(mergedConfigPlatform, {
+  const platform = mergePlatformConfigs(
+    getPlatformConfig(mergedConfigPlatform, {
       easyEdaProxyConfig: webWorkerConfiguration.easyEdaProxyConfig,
       partsEngineOptions: webWorkerConfiguration.partsEngineOptions,
     }),
-    ...mergedConfigPlatform,
-  }
+    mergedConfigPlatform,
+  )
 
   if (platform.partsEngineDisabled) {
     platform.partsEngine = undefined
