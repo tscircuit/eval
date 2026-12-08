@@ -26,14 +26,15 @@ export const setupDefaultEntrypointIfNeeded = (opts: {
       } catch (e) {
         console.warn("Failed to parse tscircuit.config.json:", e)
       }
-    } else if (
-      Object.keys(opts.fsMap).filter((k) => k.endsWith(".tsx")).length === 1
-    ) {
-      opts.mainComponentPath = Object.keys(opts.fsMap)[0]
     } else {
-      throw new Error(
-        "Either entrypoint or mainComponentPath must be provided (no index file, could not infer entrypoint)",
-      )
+      const tsxFiles = Object.keys(opts.fsMap).filter((k) => k.endsWith(".tsx"))
+      if (tsxFiles.length === 1) {
+        opts.mainComponentPath = tsxFiles[0]
+      } else {
+        throw new Error(
+          "Either entrypoint or mainComponentPath must be provided (no index file, could not infer entrypoint)",
+        )
+      }
     }
   }
 
