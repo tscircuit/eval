@@ -106,11 +106,19 @@ export async function importEvalPath(
   const disableCdnLoading =
     ctx.disableCdnLoading || (globalThis as any).__DISABLE_CDN_LOADING__
 
-  if (hasPreSuppliedImport(preSuppliedImports, importName)) {
+  const isRelativeImport =
+    importName.startsWith("./") || importName.startsWith("../")
+  const isNestedCwd = Boolean(opts.cwd && opts.cwd !== ".")
+
+  if (
+    !(isRelativeImport && isNestedCwd) &&
+    hasPreSuppliedImport(preSuppliedImports, importName)
+  ) {
     ctx.logger.info(`Import "${importName}" in preSuppliedImports[1]`)
     return
   }
   if (
+    !isNestedCwd &&
     importName.startsWith("./") &&
     hasPreSuppliedImport(preSuppliedImports, importName.slice(2))
   ) {
@@ -214,10 +222,12 @@ export async function importEvalPath(
     { tsConfig: tsConfigToUse, tsconfigDir },
   )
   if (resolvedLocalImportPath) {
-    ctx.logger.info(`importLocalFile("${resolvedLocalImportPath}")`)
-    await importLocalFile(resolvedLocalImportPath, ctx, depth)
-    // Map the original import name (which might be a tsconfig path alias) to the resolved module
-    if (importName !== resolvedLocalImportPath) {
+    if (!hasPreSuppliedImport(preSuppliedImports, resolvedLocalImportPath)) {
+      ctx.logger.info(`importLocalFile("${resolvedLocalImportPath}")`)
+      await importLocalFile(resolvedLocalImportPath, ctx, depth)
+    }
+    // Map non-relative import names (such as tsconfig path aliases) to the resolved module
+    if (!isRelativeImport && importName !== resolvedLocalImportPath) {
       preSuppliedImports[importName] =
         preSuppliedImports[resolvedLocalImportPath]
     }
