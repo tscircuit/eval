@@ -1,15 +1,16 @@
 import { RootCircuit } from "@tscircuit/core"
-import type { WebWorkerConfiguration } from "lib/shared/types"
 import * as tscircuitCore from "@tscircuit/core"
-import * as React from "react"
-import * as ReactJsxRuntime from "react/jsx-runtime"
 import * as tscircuitMathUtils from "@tscircuit/math-utils"
 import * as tscircuitMm from "@tscircuit/mm"
 import type { PlatformConfig } from "@tscircuit/props"
-import { getPlatformConfig } from "lib/getPlatformConfig"
-import type { TsConfig } from "lib/runner/tsconfigPaths"
-import * as tslib from "tslib"
 import Debug from "debug"
+import { getPlatformConfig } from "lib/getPlatformConfig"
+import { mergePlatformConfigs } from "lib/getPlatformConfig/mergePlatformConfigs"
+import type { TsConfig } from "lib/runner/tsconfigPaths"
+import type { WebWorkerConfiguration } from "lib/shared/types"
+import * as React from "react"
+import * as ReactJsxRuntime from "react/jsx-runtime"
+import * as tslib from "tslib"
 
 const debug = Debug("tsci:eval:execution-context")
 
@@ -46,7 +47,7 @@ export function createExecutionContext(
     partsEngineOptions: webWorkerConfiguration.partsEngineOptions,
   })
   const platform = opts.projectConfig
-    ? { ...basePlatform, ...opts.projectConfig }
+    ? mergePlatformConfigs(basePlatform, opts.projectConfig)
     : basePlatform
 
   if (platform.partsEngineDisabled) {
