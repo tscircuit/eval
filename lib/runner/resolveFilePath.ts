@@ -1,6 +1,7 @@
 import { normalizeFilePath } from "./normalizeFsMap"
 import { resolveRelativePath } from "lib/utils/resolveRelativePath"
 import {
+  collapseRelativeSegments,
   resolveWithTsconfigPaths,
   type TsConfig,
   resolveWithBaseUrl,
@@ -28,11 +29,14 @@ const FILE_EXTENSIONS = [
 const resolveNormalizedFilePath = (
   normalizedPath: string,
   normalizedFilePathMap: Map<string, string>,
+  allowRootIndex = false,
 ) => {
-  const candidatePaths = [normalizedPath]
+  const candidatePaths = normalizedPath ? [normalizedPath] : []
 
-  for (const ext of FILE_EXTENSIONS) {
-    candidatePaths.push(`${normalizedPath}.${ext}`)
+  if (normalizedPath) {
+    for (const ext of FILE_EXTENSIONS) {
+      candidatePaths.push(`${normalizedPath}.${ext}`)
+    }
   }
 
   let directoryPath = normalizedPath
@@ -42,6 +46,10 @@ const resolveNormalizedFilePath = (
   if (directoryPath) {
     for (const ext of FILE_EXTENSIONS) {
       candidatePaths.push(`${directoryPath}/index.${ext}`)
+    }
+  } else if (allowRootIndex) {
+    for (const ext of FILE_EXTENSIONS) {
+      candidatePaths.push(`index.${ext}`)
     }
   }
 
@@ -61,7 +69,10 @@ export const resolveFilePath = (
 ) => {
   const tsConfig = opts.tsConfig ?? null
   const isRelativeImport =
-    unknownFilePath.startsWith("./") || unknownFilePath.startsWith("../")
+    unknownFilePath === "." ||
+    unknownFilePath === ".." ||
+    unknownFilePath.startsWith("./") ||
+    unknownFilePath.startsWith("../")
   const hasBaseUrl = !!tsConfig?.compilerOptions?.baseUrl
 
   // Handle parent directory navigation properly
@@ -85,13 +96,14 @@ export const resolveFilePath = (
     normalizedFilePathMap.set(normalizeFilePath(filePath), filePath)
   }
 
-  const normalizedResolvedPath = normalizeFilePath(resolvedPath)
+  const normalizedResolvedPath = collapseRelativeSegments(resolvedPath)
 
   // When baseUrl is set, non-relative imports should go through baseUrl resolution
   if (isRelativeImport || !hasBaseUrl) {
     const resolvedFilePath = resolveNormalizedFilePath(
       normalizedResolvedPath,
       normalizedFilePathMap,
+      isRelativeImport,
     )
     if (resolvedFilePath) return resolvedFilePath
   }
@@ -143,8 +155,11 @@ export const resolveFilePathOrThrow = (
     opts,
   )
   if (!resolvedFilePath) {
+    const availablePaths = Array.isArray(fsMapOrAllFilePaths)
+      ? fsMapOrAllFilePaths
+      : Object.keys(fsMapOrAllFilePaths)
     throw new Error(
-      `File not found "${unknownFilePath}", available paths:\n\n${Object.keys(fsMapOrAllFilePaths).join(", ")}`,
+      `File not found "${unknownFilePath}", available paths:\n\n${availablePaths.join(", ")}`,
     )
   }
   return resolvedFilePath
