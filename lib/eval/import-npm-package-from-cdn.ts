@@ -1,11 +1,11 @@
-import { evalCompiledJs } from "./eval-compiled-js"
-import type { ExecutionContext } from "./execution-context"
-import { dirname } from "lib/utils/dirname"
 import Debug from "debug"
-import { getImportsFromCode } from "lib/utils/get-imports-from-code"
-import { importEvalPath } from "./import-eval-path"
 import { transformWithSucrase } from "lib/transpile/transform-with-sucrase"
+import { dirname } from "lib/utils/dirname"
+import { getImportsFromCode } from "lib/utils/get-imports-from-code"
 import { getJscdnPackageUrl } from "lib/utils/npm-cdn-urls"
+import { evalCompiledJsAsync } from "./eval-compiled-js"
+import type { ExecutionContext } from "./execution-context"
+import { importEvalPath } from "./import-eval-path"
 import { hasPreSuppliedImport } from "./pre-supplied-imports"
 
 const debug = Debug("tsci:eval:import-npm-package")
@@ -65,10 +65,8 @@ export async function importNpmPackageFromCdn(
         content,
         finalImportName || importName,
       )
-      const exports = evalCompiledJs(
-        transformedCode,
-        preSuppliedImports,
-        cwd,
+      const exports = (
+        await evalCompiledJsAsync(transformedCode, preSuppliedImports, cwd)
       ).exports
 
       preSuppliedImports[importName] = exports

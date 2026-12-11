@@ -1,23 +1,27 @@
-import type { ExecutionContext } from "./execution-context"
-import { importLocalFile } from "./import-local-file"
-import { importSnippet } from "./import-snippet"
+import Debug from "debug"
 import { resolveFilePath } from "lib/runner/resolveFilePath"
-import { resolveNodeModule } from "lib/utils/resolve-node-module"
-import { importNodeModule } from "./import-node-module"
-import { importNpmPackageFromCdn } from "./import-npm-package-from-cdn"
 import {
   getTsConfig,
   matchesTsconfigPathPattern,
 } from "lib/runner/tsconfigPaths"
-import Debug from "debug"
-import { isPackageDeclaredInPackageJson } from "./isPackageDeclaredInPackageJson"
+import { dynamicallyLoadModuleWithCdnBackup } from "lib/utils/dynamically-load-dependency-with-cdn-backup"
+import { parseNpmSpecifier } from "lib/utils/npm-cdn-urls"
+import { resolveNodeModule } from "lib/utils/resolve-node-module"
+import { resolveRelativePath } from "lib/utils/resolveRelativePath"
+import type { ExecutionContext } from "./execution-context"
 import { getNodeModuleDirectory } from "./getNodeModuleDirectory"
 import { getPackageJsonEntrypoint } from "./getPackageJsonEntrypoint"
+import { importLocalFile } from "./import-local-file"
+import { importNodeModule } from "./import-node-module"
+import { importNpmPackageFromCdn } from "./import-npm-package-from-cdn"
+import { importSnippet } from "./import-snippet"
 import { isDistDirEmpty } from "./isDistDirEmpty"
+import { isPackageDeclaredInPackageJson } from "./isPackageDeclaredInPackageJson"
+import {
+  hasPreSuppliedImport,
+  isRuntimeProvidedLazyPackage,
+} from "./pre-supplied-imports"
 import { resolveEntrypointPath } from "./resolveEntrypointPath"
-import { resolveRelativePath } from "lib/utils/resolveRelativePath"
-import { hasPreSuppliedImport } from "./pre-supplied-imports"
-import { parseNpmSpecifier } from "lib/utils/npm-cdn-urls"
 
 const debug = Debug("tsci:eval:import-eval-path")
 
@@ -307,6 +311,15 @@ export async function importEvalPath(
   if (importName.startsWith("@tsci/")) {
     ctx.logger.info(`importSnippet("${importName}")`)
     return importSnippet(importName, ctx, depth)
+  }
+
+  if (isRuntimeProvidedLazyPackage(importName)) {
+    ctx.logger.info(`dynamicallyLoadModuleWithCdnBackup("${importName}")`)
+    preSuppliedImports[importName] = await dynamicallyLoadModuleWithCdnBackup(
+      importName,
+      { disableCdnLoading },
+    )
+    return
   }
 
   if (!importName.startsWith(".") && !importName.startsWith("/")) {

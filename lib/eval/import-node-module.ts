@@ -1,13 +1,16 @@
+import Debug from "debug"
 import { resolveNodeModule } from "lib/utils/resolve-node-module"
 import type { ExecutionContext } from "./execution-context"
-import { importLocalFile } from "./import-local-file"
-import Debug from "debug"
-import { isPackageDeclaredInPackageJson } from "./isPackageDeclaredInPackageJson"
 import { getNodeModuleDirectory } from "./getNodeModuleDirectory"
 import { getPackageJsonEntrypoint } from "./getPackageJsonEntrypoint"
+import { importLocalFile } from "./import-local-file"
 import { isDistDirEmpty } from "./isDistDirEmpty"
+import { isPackageDeclaredInPackageJson } from "./isPackageDeclaredInPackageJson"
+import {
+  hasPreSuppliedImport,
+  isRuntimeProvidedLazyPackage,
+} from "./pre-supplied-imports"
 import { resolveEntrypointPath } from "./resolveEntrypointPath"
-import { hasPreSuppliedImport } from "./pre-supplied-imports"
 
 const debug = Debug("tsci:eval:import-node-module")
 
@@ -30,7 +33,10 @@ export const importNodeModule = async (
 
   if (hasPackageJson) {
     // Step 1: Check if the package is declared in package.json
-    if (!isPackageDeclaredInPackageJson(importName, fsMap, opts)) {
+    if (
+      !isPackageDeclaredInPackageJson(importName, fsMap, opts) &&
+      !isRuntimeProvidedLazyPackage(importName)
+    ) {
       throw new Error(
         `Node module imported but not in package.json "${importName}"\n\n${ctx.logger.stringifyLogs()}`,
       )

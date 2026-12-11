@@ -2,12 +2,26 @@ import { resolveFilePath } from "lib/runner/resolveFilePath"
 import { resolveNodeModule } from "lib/utils/resolve-node-module"
 import { hasPreSuppliedImport } from "./pre-supplied-imports"
 
-export function evalCompiledJs(
-  compiledCode: string,
+const RUNTIME_IMPORT_URL_RE = /^(?:blob|data|https?):/i
+const SUCRASE_DYNAMIC_IMPORT_RE =
+  /Promise\.resolve\(\)\.then\(\(\) => (_interopRequireWildcard\d*)\(require\(/g
+
+const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (
+  ...args: string[]
+) => (...args: any[]) => Promise<any>
+
+function prepareCompiledCode(compiledCode: string): string {
+  return compiledCode.replace(
+    SUCRASE_DYNAMIC_IMPORT_RE,
+    "Promise.resolve().then(() => __tscircuit_dynamic_import_interop($1, __tscircuit_dynamic_import(",
+  )
+}
+
+function createEvalRuntime(
   preSuppliedImports: Record<string, any>,
   cwd?: string,
 ) {
-  ;(globalThis as any).__tscircuit_require = (name: string) => {
+  const localRequire = (name: string) => {
     let resolvedFilePath = resolveFilePath(name, preSuppliedImports, cwd)
 
     if (!resolvedFilePath && !name.startsWith(".") && !name.startsWith("/")) {
@@ -82,6 +96,10 @@ export function evalCompiledJs(
             return true
           }
 
+          if (prop === "then" || typeof prop === "symbol") {
+            return undefined
+          }
+
           if (prop === "__typeOnlyExports__") {
             return target.__typeOnlyExports__ || []
           }
@@ -104,12 +122,117 @@ export function evalCompiledJs(
     })
   }
 
-  const functionBody = `
+  const dynamicImport = (specifier: unknown) => {
+    const resolvedSpecifier =
+      typeof specifier === "string" ? specifier : String(specifier)
+
+    if (
+      !hasPreSuppliedImport(preSuppliedImports, resolvedSpecifier) &&
+      RUNTIME_IMPORT_URL_RE.test(resolvedSpecifier)
+    ) {
+      return import(resolvedSpecifier)
+    }
+
+    return localRequire(resolvedSpecifier)
+  }
+
+  const dynamicImportInterop = (
+    interop: (obj: any) => any,
+    modOrPromise: any,
+  ) => {
+    if (
+      modOrPromise != null &&
+      (typeof modOrPromise === "object" ||
+        typeof modOrPromise === "function") &&
+      typeof modOrPromise.then === "function"
+    ) {
+      return modOrPromise
+    }
+
+    return interop(modOrPromise)
+  }
+  ;(globalThis as any).__tscircuit_require = localRequire
+
+  return {
+    localRequire,
+    dynamicImport,
+    dynamicImportInterop,
+  }
+}
+
+function createEvalFunctionBody(preparedCode: string): string {
+  return `
   var exports = {};
-  var require = globalThis.__tscircuit_require;
+  var require = __tscircuit_require;
   var module = { exports };
-  var circuit = globalThis.__tscircuit_circuit;
-  ${compiledCode};
+  var circuit = __tscircuit_circuit;
+  ${preparedCode};
   return module;`.trim()
-  return Function(functionBody).call(globalThis)
+}
+
+export function evalCompiledJs(
+  compiledCode: string,
+  preSuppliedImports: Record<string, any>,
+  cwd?: string,
+) {
+  const { localRequire, dynamicImport, dynamicImportInterop } =
+    createEvalRuntime(preSuppliedImports, cwd)
+  const preparedCode = prepareCompiledCode(compiledCode)
+  const functionBody = createEvalFunctionBody(preparedCode)
+
+  return Function(
+    "__tscircuit_require",
+    "__tscircuit_dynamic_import",
+    "__tscircuit_dynamic_import_interop",
+    "__tscircuit_circuit",
+    functionBody,
+  ).call(
+    globalThis,
+    localRequire,
+    dynamicImport,
+    dynamicImportInterop,
+    (globalThis as any).__tscircuit_circuit,
+  )
+}
+
+export async function evalCompiledJsAsync(
+  compiledCode: string,
+  preSuppliedImports: Record<string, any>,
+  cwd?: string,
+) {
+  const { localRequire, dynamicImport, dynamicImportInterop } =
+    createEvalRuntime(preSuppliedImports, cwd)
+  const preparedCode = prepareCompiledCode(compiledCode)
+  const functionBody = createEvalFunctionBody(preparedCode)
+  const args = [
+    localRequire,
+    dynamicImport,
+    dynamicImportInterop,
+    (globalThis as any).__tscircuit_circuit,
+  ]
+
+  let syncFn: ((...fnArgs: any[]) => any) | null = null
+  try {
+    syncFn = Function(
+      "__tscircuit_require",
+      "__tscircuit_dynamic_import",
+      "__tscircuit_dynamic_import_interop",
+      "__tscircuit_circuit",
+      functionBody,
+    ) as (...fnArgs: any[]) => any
+  } catch (error) {
+    if (error instanceof SyntaxError && /\bawait\b/.test(preparedCode)) {
+      const asyncFn = new AsyncFunction(
+        "__tscircuit_require",
+        "__tscircuit_dynamic_import",
+        "__tscircuit_dynamic_import_interop",
+        "__tscircuit_circuit",
+        functionBody,
+      )
+      return await asyncFn.call(globalThis, ...args)
+    }
+    throw error
+  }
+
+  return syncFn.call(globalThis, ...args)
 }
