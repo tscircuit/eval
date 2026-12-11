@@ -18,14 +18,14 @@ export const getImportsFromCode = (code: string): string[] => {
     imports.push(match[1])
   }
 
-  // Match re-exports
+  // Match re-exports (both multi-line and minified single-line forms)
   const reExportRegex =
-    /^\s*export\s+(?:type\s+)?(?:\*\s+as\s+[\w$]+|\*|\{[^}]+\})\s+from\s*['"](.+?)['"]/gm
+    /(?:^|[;\n\r}])\s*export\s*(?:type\b\s*)?(?:\*\s*as\s+[\w$]+\s+|\*\s*|\{[^}]+\}\s*)from\s*['"]([^'"]+)['"]/gm
   let reExportMatch: RegExpExecArray | null
   // biome-ignore lint/suspicious/noAssignInExpressions: <explanation>
   while ((reExportMatch = reExportRegex.exec(strippedCode)) !== null) {
     const fullMatch = reExportMatch[0]
-    if (/^\s*export\s+type\b/.test(fullMatch)) {
+    if (/\bexport\s+type\b/.test(fullMatch)) {
       continue
     }
     imports.push(reExportMatch[1])

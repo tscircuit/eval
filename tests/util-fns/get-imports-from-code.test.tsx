@@ -101,3 +101,22 @@ test("getImportsFromCode should handle comments and commented imports", () => {
     ]
   `)
 })
+
+test("getImportsFromCode should handle minified and same-line re-exports", () => {
+  expect(
+    getImportsFromCode('export * from "./a"; export * from "./b"'),
+  ).toEqual(["./a", "./b"])
+  expect(
+    getImportsFromCode('export{default}from"/npm/foo@1.0.0/+esm"'),
+  ).toEqual(["/npm/foo@1.0.0/+esm"])
+  expect(
+    getImportsFromCode(
+      'export*from"/npm/a@1.0.0/+esm";export{default}from"/npm/b@1.0.0/+esm";export*as ns from"./ns"',
+    ),
+  ).toEqual(["/npm/a@1.0.0/+esm", "/npm/b@1.0.0/+esm", "./ns"])
+  expect(
+    getImportsFromCode(
+      'export type { Foo } from "./types";export{bar}from"./bar"',
+    ),
+  ).toEqual(["./bar"])
+})
