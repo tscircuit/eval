@@ -1,3 +1,4 @@
+import { isBareNodeBuiltin, UnavailableNodeBuiltin } from "./node-builtins"
 import type { ExecutionContext } from "./execution-context"
 import { importLocalFile } from "./import-local-file"
 import { importSnippet } from "./import-snippet"
@@ -90,6 +91,7 @@ export async function importEvalPath(
   depth = 0,
   opts: {
     cwd?: string
+    importer?: string
   } = {},
 ) {
   debug("importEvalPath called with:", {
@@ -101,7 +103,7 @@ export async function importEvalPath(
     `importEvalPath("${importName}", {cwd: "${opts.cwd}", depth: ${depth}})`,
   )
 
-  debug(`${"  ".repeat(depth)}➡️`, importName)
+  debug(`${"  ".repeat(depth)}➡`, importName)
   const { preSuppliedImports } = ctx
   const disableCdnLoading =
     ctx.disableCdnLoading || (globalThis as any).__DISABLE_CDN_LOADING__
@@ -121,6 +123,8 @@ export async function importEvalPath(
   // Handle subpath imports from preSuppliedImports (e.g., "react/jsx-runtime")
   // If the base package is in preSuppliedImports, try to import from the actual package
   if (
+    !importName.startsWith("node:") &&
+    !isBareNodeBuiltin(importName) &&
     importName.includes("/") &&
     !importName.startsWith(".") &&
     !importName.startsWith("/")
@@ -224,6 +228,12 @@ export async function importEvalPath(
     return
   }
 
+  // Preserve explicit bindings and virtual files for this exact specifier.
+  // A cached "events" npm shim cannot supply "node:events".
+  if (importName.startsWith("node:")) {
+    throw new UnavailableNodeBuiltin(importName, ctx, opts.importer)
+  }
+
   // Check if this matches a tsconfig path pattern but failed to resolve
   // If so, throw an error instead of falling back to npm
   const tsConfig = ctx.tsConfig ?? getTsConfig(ctx.fsMap)
@@ -234,6 +244,18 @@ export async function importEvalPath(
     throw new Error(
       `Import "${importName}" matches a tsconfig path alias but could not be resolved to an existing file${opts.cwd ? ` from directory "${opts.cwd}"` : ""}\n\n${ctx.logger.stringifyLogs()}`,
     )
+  }
+
+  // Bare names can also denote browser shims supplied as local files,
+  // declared dependencies, or modules from the platform resolver.
+  const missingBuiltin =
+    isBareNodeBuiltin(importName) &&
+    !isPackageDeclaredInPackageJson(importName, ctx.fsMap, {
+      cwd: opts.cwd,
+      allowMissingManifest: false,
+    })
+  if (missingBuiltin && ctx.fsMap["package.json"]) {
+    throw new UnavailableNodeBuiltin(importName, ctx, opts.importer)
   }
 
   // Try to resolve from node_modules
@@ -271,6 +293,7 @@ export async function importEvalPath(
         return
       }
     } catch (error) {
+      if (error instanceof UnavailableNodeBuiltin) throw error
       ctx.logger.info(
         `nodeModulesResolver failed for relative import "${importName}" from "${opts.cwd}"`,
       )
@@ -292,16 +315,21 @@ export async function importEvalPath(
         await importNodeModule(importName, ctx, depth)
         return
       } catch (error) {
+        if (error instanceof UnavailableNodeBuiltin) throw error
         ctx.logger.info(
           `nodeModulesResolver failed for "${importName}", falling back to npm CDN`,
         )
-        if (disableCdnLoading) {
+        if (disableCdnLoading && !missingBuiltin) {
           throw new Error(
             `Cannot find module "${importName}". The package is not available in the local environment and automatic npm resolution is disabled.\n\n${ctx.logger.stringifyLogs()}`,
           )
         }
       }
     }
+  }
+
+  if (missingBuiltin) {
+    throw new UnavailableNodeBuiltin(importName, ctx, opts.importer)
   }
 
   if (importName.startsWith("@tsci/")) {

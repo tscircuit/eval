@@ -54,6 +54,7 @@ export function isPackageDeclaredInPackageJson(
   fsMap: Record<string, string>,
   opts: {
     cwd?: string
+    allowMissingManifest?: boolean
   } = {},
 ): boolean {
   const packageRoot = getNodeModulePackageRoot(opts.cwd)
@@ -72,8 +73,9 @@ export function isPackageDeclaredInPackageJson(
   )
 
   if (rootManifestResult === null && packageManifestResult === null) {
-    // No package.json means we can't validate - allow the import
-    return true
+    // Ordinary packages may resolve without a manifest. A bare built-in
+    // needs an explicit dependency to select a same-named npm substitute.
+    return opts.allowMissingManifest ?? true
   }
 
   return rootManifestResult === true

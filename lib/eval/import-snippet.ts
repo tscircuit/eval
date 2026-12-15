@@ -95,7 +95,9 @@ export async function importSnippet(
   // Process other imports sequentially
   for (const subImportName of otherImports) {
     if (!hasPreSuppliedImport(preSuppliedImports, subImportName)) {
-      await importEvalPath(subImportName, ctx, depth + 1)
+      await importEvalPath(subImportName, ctx, depth + 1, {
+        importer: importName,
+      })
     }
   }
 
