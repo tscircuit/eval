@@ -25,6 +25,7 @@ function getNodeModulePackageRoot(cwd?: string): string | null {
 function isPackageDeclaredInManifest(
   packageName: string,
   packageJsonContent: string | undefined,
+  allowMissingManifest: boolean,
 ): boolean | null {
   if (!packageJsonContent) return null
 
@@ -42,7 +43,9 @@ function isPackageDeclaredInManifest(
       basePackageName in peerDependencies
     )
   } catch {
-    return true
+    // Preserve permissive resolution for ordinary packages. Invalid JSON
+    // cannot explicitly select a browser replacement for a built-in.
+    return allowMissingManifest
   }
 }
 
@@ -57,11 +60,13 @@ export function isPackageDeclaredInPackageJson(
     allowMissingManifest?: boolean
   } = {},
 ): boolean {
+  const { allowMissingManifest = true } = opts
   const packageRoot = getNodeModulePackageRoot(opts.cwd)
   const packageManifestResult = packageRoot
     ? isPackageDeclaredInManifest(
         packageName,
         fsMap[`${packageRoot}/package.json`],
+        allowMissingManifest,
       )
     : null
 
@@ -70,12 +75,13 @@ export function isPackageDeclaredInPackageJson(
   const rootManifestResult = isPackageDeclaredInManifest(
     packageName,
     fsMap["package.json"],
+    allowMissingManifest,
   )
 
   if (rootManifestResult === null && packageManifestResult === null) {
     // Ordinary packages may resolve without a manifest. A bare built-in
     // needs an explicit dependency to select a same-named npm substitute.
-    return opts.allowMissingManifest ?? true
+    return allowMissingManifest
   }
 
   return rootManifestResult === true

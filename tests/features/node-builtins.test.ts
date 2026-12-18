@@ -145,3 +145,59 @@ test("a local browser replacement takes priority over a bare built-in", async ()
   await importEvalPath("path", ctx)
   expect(ctx.preSuppliedImports.path.sep).toBe("/")
 })
+
+test("a nested package can declare its own resolver-provided browser shim", async () => {
+  const ctx = createExecutionContext(config, {
+    platform: {
+      nodeModulesResolver: async (name: string) => {
+        if (name === "events") return "export const marker = 23"
+        throw new Error("unknown package")
+      },
+    },
+  })
+  ctx.disableCdnLoading = true
+  ctx.fsMap = {
+    "package.json": '{"dependencies":{"@demo/router":"1"}}',
+    "node_modules/@demo/router/package.json":
+      '{"main":"lib/index.js","dependencies":{"events":"1"}}',
+    "node_modules/@demo/router/lib/index.js":
+      'import { marker } from "events"; export const value = marker',
+  }
+  await importEvalPath("@demo/router", ctx)
+  expect(ctx.preSuppliedImports["@demo/router"].value).toBe(23)
+})
+
+test("a malformed manifest does not opt a bare built-in into npm fallback", async () => {
+  const ctx = createExecutionContext(config)
+  ctx.fsMap = { "package.json": "{" }
+  const fetch = spyOn(globalThis, "fetch").mockRejectedValue(
+    new Error("unexpected fetch"),
+  )
+  try {
+    await expect(importEvalPath("fs", ctx)).rejects.toThrow(
+      'Node built-in "fs"',
+    )
+    expect(fetch).not.toHaveBeenCalled()
+  } finally {
+    fetch.mockRestore()
+  }
+})
+
+test("an unreadable child manifest only blocks implicit built-in shims", async () => {
+  const ctx = createExecutionContext(config, {
+    platform: {
+      nodeModulesResolver: async () => "export const marker = 9",
+    },
+  })
+  ctx.disableCdnLoading = true
+  ctx.fsMap = {
+    "package.json": "{}",
+    "node_modules/router/package.json": "{",
+  }
+  const opts = { cwd: "node_modules/router/lib" }
+  await expect(importEvalPath("fs", ctx, 1, opts)).rejects.toThrow(
+    'Node built-in "fs"',
+  )
+  await importEvalPath("events-extra", ctx, 1, opts)
+  expect(ctx.preSuppliedImports["events-extra"].marker).toBe(9)
+})

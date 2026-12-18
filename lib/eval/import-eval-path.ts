@@ -312,7 +312,7 @@ export async function importEvalPath(
         `importNodeModule("${importName}") via nodeModulesResolver`,
       )
       try {
-        await importNodeModule(importName, ctx, depth)
+        await importNodeModule(importName, ctx, depth, { cwd: opts.cwd })
         return
       } catch (error) {
         if (error instanceof UnavailableNodeBuiltin) throw error
