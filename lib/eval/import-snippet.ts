@@ -1,4 +1,4 @@
-import { evalCompiledJs } from "./eval-compiled-js"
+import { evalCompiledJsAsync } from "./eval-compiled-js"
 import type { ExecutionContext } from "./execution-context"
 import { getImportsFromCode } from "lib/utils/get-imports-from-code"
 import { importEvalPath } from "./import-eval-path"
@@ -100,9 +100,8 @@ export async function importSnippet(
   }
 
   try {
-    preSuppliedImports[importName] = evalCompiledJs(
-      cjs!,
-      preSuppliedImports,
+    preSuppliedImports[importName] = (
+      await evalCompiledJsAsync(cjs!, { preSuppliedImports })
     ).exports
   } catch (e) {
     console.error("Error importing snippet", e)

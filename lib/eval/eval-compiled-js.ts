@@ -2,12 +2,16 @@ import { resolveFilePath } from "lib/runner/resolveFilePath"
 import { resolveNodeModule } from "lib/utils/resolve-node-module"
 import { hasPreSuppliedImport } from "./pre-supplied-imports"
 
-export function evalCompiledJs(
-  compiledCode: string,
+const RUNTIME_IMPORT_URL_RE = /^(?:blob:|data:|https?:)/
+const AsyncFunction = Object.getPrototypeOf(async () => {})
+  .constructor as FunctionConstructor
+
+function configureEvalGlobals(
   preSuppliedImports: Record<string, any>,
   cwd?: string,
 ) {
-  ;(globalThis as any).__tscircuit_require = (name: string) => {
+  const globals = globalThis as Record<string, unknown>
+  globals.__tscircuit_require = (name: string) => {
     let resolvedFilePath = resolveFilePath(name, preSuppliedImports, cwd)
 
     if (!resolvedFilePath && !name.startsWith(".") && !name.startsWith("/")) {
@@ -104,12 +108,50 @@ export function evalCompiledJs(
     })
   }
 
-  const functionBody = `
+  globals.__tscircuit_dynamic_import = (
+    interopRequireWildcard: (obj: unknown) => unknown,
+    specifier: unknown,
+  ) => {
+    const spec = String(specifier)
+    if (RUNTIME_IMPORT_URL_RE.test(spec)) {
+      return import(spec)
+    }
+    const req = globals.__tscircuit_require as (id: string) => unknown
+    return interopRequireWildcard(req(spec))
+  }
+}
+
+function buildEvalFunctionBody(compiledCode: string) {
+  return `
   var exports = {};
   var require = globalThis.__tscircuit_require;
   var module = { exports };
   var circuit = globalThis.__tscircuit_circuit;
   ${compiledCode};
   return module;`.trim()
-  return Function(functionBody).call(globalThis)
+}
+
+export function evalCompiledJs(
+  compiledCode: string,
+  preSuppliedImports: Record<string, any>,
+  cwd?: string,
+) {
+  configureEvalGlobals(preSuppliedImports, cwd)
+  return Function(buildEvalFunctionBody(compiledCode)).call(globalThis)
+}
+
+export async function evalCompiledJsAsync(
+  compiledCode: string,
+  opts: {
+    preSuppliedImports: Record<string, any>
+    cwd?: string
+  },
+) {
+  if (!/\bawait\b/.test(compiledCode)) {
+    return evalCompiledJs(compiledCode, opts.preSuppliedImports, opts.cwd)
+  }
+  configureEvalGlobals(opts.preSuppliedImports, opts.cwd)
+  return await AsyncFunction(buildEvalFunctionBody(compiledCode)).call(
+    globalThis,
+  )
 }
