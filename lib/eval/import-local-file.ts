@@ -164,7 +164,15 @@ export const importLocalFile = async (
       const importNames = getImportsFromCode(fileContent)
 
       for (const importName of importNames) {
-        if (!hasPreSuppliedImport(preSuppliedImports, importName)) {
+        const isRelativeImport =
+          importName === "." ||
+          importName === ".." ||
+          importName.startsWith("./") ||
+          importName.startsWith("../")
+        if (
+          isRelativeImport ||
+          !hasPreSuppliedImport(preSuppliedImports, importName)
+        ) {
           await importEvalPath(importName, ctx, depth + 1, {
             cwd: dirname(fsPath),
           })
@@ -207,7 +215,15 @@ export const importLocalFile = async (
       const importNames = getImportsFromCode(fileContent)
 
       for (const importName of importNames) {
-        if (!hasPreSuppliedImport(preSuppliedImports, importName)) {
+        const isRelativeImport =
+          importName === "." ||
+          importName === ".." ||
+          importName.startsWith("./") ||
+          importName.startsWith("../")
+        if (
+          isRelativeImport ||
+          !hasPreSuppliedImport(preSuppliedImports, importName)
+        ) {
           await importEvalPath(importName, ctx, depth + 1, {
             cwd: dirname(fsPath),
           })

@@ -8,6 +8,11 @@ export function evalCompiledJs(
   cwd?: string,
 ) {
   ;(globalThis as any).__tscircuit_require = (name: string) => {
+    const isRelativeImport =
+      name === "." ||
+      name === ".." ||
+      name.startsWith("./") ||
+      name.startsWith("../")
     let resolvedFilePath = resolveFilePath(name, preSuppliedImports, cwd)
 
     if (!resolvedFilePath && !name.startsWith(".") && !name.startsWith("/")) {
@@ -25,9 +30,12 @@ export function evalCompiledJs(
       throw new Error(`Import "${name}" not found ${cwd ? `in "${cwd}"` : ""}`)
     }
 
-    const mod = hasPreSuppliedImport(preSuppliedImports, name)
-      ? preSuppliedImports[name]
-      : preSuppliedImports[resolvedFilePath!]
+    const mod =
+      isRelativeImport && hasResolvedFilePath
+        ? preSuppliedImports[resolvedFilePath!]
+        : hasPreSuppliedImport(preSuppliedImports, name)
+          ? preSuppliedImports[name]
+          : preSuppliedImports[resolvedFilePath!]
 
     // If the module is a simple ES module with only default export (like static assets),
     // return the default value directly for CommonJS interop
