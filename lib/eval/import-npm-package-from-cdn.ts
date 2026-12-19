@@ -1,4 +1,5 @@
 import { evalCompiledJs } from "./eval-compiled-js"
+import { UnavailableNodeBuiltin } from "./node-builtins"
 import type { ExecutionContext } from "./execution-context"
 import { dirname } from "lib/utils/dirname"
 import Debug from "debug"
@@ -57,6 +58,7 @@ export async function importNpmPackageFromCdn(
         if (!hasPreSuppliedImport(preSuppliedImports, subImportName)) {
           await importEvalPath(subImportName, ctx, depth + 1, {
             cwd,
+            importer: finalImportName || importName,
           })
         }
       }
@@ -76,6 +78,7 @@ export async function importNpmPackageFromCdn(
       preSuppliedImports[response.url] = exports
       return
     } catch (error) {
+      if (error instanceof UnavailableNodeBuiltin) throw error
       lastCdnError = error
     }
   }

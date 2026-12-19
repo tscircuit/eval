@@ -1,4 +1,5 @@
 import { resolveNodeModule } from "lib/utils/resolve-node-module"
+import { UnavailableNodeBuiltin } from "./node-builtins"
 import type { ExecutionContext } from "./execution-context"
 import { importLocalFile } from "./import-local-file"
 import Debug from "debug"
@@ -114,6 +115,7 @@ export const importNodeModule = async (
 
         debug(`nodeModulesResolver returned null for "${importName}"`)
       } catch (error) {
+        if (error instanceof UnavailableNodeBuiltin) throw error
         debug(`nodeModulesResolver failed for "${importName}":`, error)
       }
     }
