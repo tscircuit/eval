@@ -1,14 +1,9 @@
 export function normalizeFilePath(filePath: string) {
-  let normFilePath = filePath
-  normFilePath = normFilePath.replace(/\\/g, "/")
-  normFilePath = normFilePath.trim()
-  if (normFilePath.startsWith("./")) {
-    normFilePath = normFilePath.slice(2)
-  }
-  if (normFilePath.startsWith("/")) {
-    normFilePath = normFilePath.slice(1)
-  }
-  return normFilePath
+  return filePath
+    .replace(/\\/g, "/")
+    .trim()
+    .replace(/^(?:\.\/|\/)+/, "")
+    .replace(/\/+/g, "/")
 }
 
 export function normalizeFsMap(fsMap: Record<string, string>) {

@@ -1,22 +1,21 @@
-import { dirname } from "./dirname"
-
 /**
  * Resolve an importPath relative to a cwd, supporting ../, ./ and absolute paths.
  */
 export function resolveRelativePath(importPath: string, cwd: string): string {
-  // Handle parent directory navigation
-  if (importPath.startsWith("../")) {
-    const parentDir = dirname(cwd)
-    return resolveRelativePath(importPath.slice(3), parentDir)
+  const normalizedImport = importPath.replace(/\\/g, "/")
+  const baseSegments = normalizedImport.startsWith("/")
+    ? []
+    : cwd.replace(/\\/g, "/").split("/").filter(Boolean)
+
+  const resolvedSegments = [...baseSegments]
+  for (const segment of normalizedImport.split("/")) {
+    if (!segment || segment === ".") continue
+    if (segment === "..") {
+      resolvedSegments.pop()
+      continue
+    }
+    resolvedSegments.push(segment)
   }
-  // Handle current directory
-  if (importPath.startsWith("./")) {
-    return resolveRelativePath(importPath.slice(2), cwd)
-  }
-  // Handle absolute path
-  if (importPath.startsWith("/")) {
-    return importPath.slice(1)
-  }
-  // Handle relative path
-  return `${cwd}/${importPath}`
+
+  return resolvedSegments.join("/")
 }
