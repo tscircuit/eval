@@ -8,5 +8,12 @@ export const STATIC_ASSET_EXTENSIONS = [
   ".stp",
 ]
 
-export const isStaticAssetPath = (path: string) =>
-  STATIC_ASSET_EXTENSIONS.some((ext) => path.endsWith(ext))
+export const isStaticAssetPath = (path: string) => {
+  const withoutQueryOrHash = path.trim().split(/[?#]/, 1)[0] ?? ""
+  const baseName =
+    withoutQueryOrHash.replaceAll("\\", "/").split("/").pop()?.toLowerCase() ??
+    ""
+  return STATIC_ASSET_EXTENSIONS.some(
+    (ext) => baseName.endsWith(ext) && baseName.length > ext.length,
+  )
+}

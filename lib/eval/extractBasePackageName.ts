@@ -8,14 +8,16 @@
  * - "react" -> "react"
  */
 export function extractBasePackageName(importName: string): string {
-  let basePackageName = importName
-  if (importName.startsWith("@")) {
+  const trimmed = importName.trim()
+  let basePackageName = trimmed
+  if (trimmed.startsWith("@")) {
     // Scoped package: @scope/package or @scope/package/subpath
-    const parts = importName.split("/")
-    basePackageName = parts.length >= 2 ? `${parts[0]}/${parts[1]}` : importName
+    const parts = trimmed.split("/")
+    basePackageName =
+      parts.length >= 2 && parts[1] ? `${parts[0]}/${parts[1]}` : trimmed
   } else {
     // Regular package: package or package/subpath
-    basePackageName = importName.split("/")[0]
+    basePackageName = trimmed.split("/")[0]
   }
   return basePackageName
 }

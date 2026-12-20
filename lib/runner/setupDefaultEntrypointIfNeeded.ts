@@ -1,5 +1,5 @@
-import { resolveFilePathOrThrow } from "./resolveFilePath"
 import Debug from "debug"
+import { resolveFilePathOrThrow } from "./resolveFilePath"
 
 const debug = Debug("tsci:eval:setupDefaultEntrypointIfNeeded")
 
@@ -16,24 +16,34 @@ export const setupDefaultEntrypointIfNeeded = (opts: {
       opts.mainComponentPath = "index.tsx"
     } else if ("index.ts" in opts.fsMap) {
       opts.mainComponentPath = "index.ts"
-    } else if ("tscircuit.config.json" in opts.fsMap) {
-      const configContent = opts.fsMap["tscircuit.config.json"]
-      try {
-        const config = JSON.parse(configContent)
-        if (config.mainEntrypoint) {
-          opts.entrypoint = config.mainEntrypoint
-        }
-      } catch (e) {
-        console.warn("Failed to parse tscircuit.config.json:", e)
-      }
-    } else if (
-      Object.keys(opts.fsMap).filter((k) => k.endsWith(".tsx")).length === 1
-    ) {
-      opts.mainComponentPath = Object.keys(opts.fsMap)[0]
     } else {
-      throw new Error(
-        "Either entrypoint or mainComponentPath must be provided (no index file, could not infer entrypoint)",
-      )
+      if ("tscircuit.config.json" in opts.fsMap) {
+        const configContent = opts.fsMap["tscircuit.config.json"]
+        try {
+          const config = JSON.parse(configContent)
+          if (
+            typeof config.mainEntrypoint === "string" &&
+            config.mainEntrypoint.trim().length > 0
+          ) {
+            opts.entrypoint = config.mainEntrypoint.trim()
+          }
+        } catch (e) {
+          console.warn("Failed to parse tscircuit.config.json:", e)
+        }
+      }
+
+      if (!opts.entrypoint) {
+        const tsxFiles = Object.keys(opts.fsMap).filter((k) =>
+          k.endsWith(".tsx"),
+        )
+        if (tsxFiles.length === 1) {
+          opts.mainComponentPath = tsxFiles[0]
+        } else {
+          throw new Error(
+            "Either entrypoint or mainComponentPath must be provided (no index file, could not infer entrypoint)",
+          )
+        }
+      }
     }
   }
 
@@ -46,8 +56,11 @@ export const setupDefaultEntrypointIfNeeded = (opts: {
         `Main component path "${opts.mainComponentPath}" not found in fsMap. Available paths: ${Object.keys(opts.fsMap).join(", ")}`,
       )
     }
+    const normalizedMainComponentImportPath = opts.mainComponentPath
+      .replaceAll("\\", "/")
+      .replace(/^(?:\.\/|\/)+/, "")
     opts.fsMap[opts.entrypoint] = `
-     import * as UserComponents from "./${opts.mainComponentPath}";
+     import * as UserComponents from "./${normalizedMainComponentImportPath}";
           
       ${
         opts.mainComponentName
