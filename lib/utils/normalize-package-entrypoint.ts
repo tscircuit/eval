@@ -1,2 +1,6 @@
 export const normalizePackageEntrypoint = (entrypoint: string) =>
-  entrypoint.replace(/^\.\//, "")
+  entrypoint
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/^(?:\.\/|\/)+/, "")
+    .replace(/\/{2,}/g, "/")

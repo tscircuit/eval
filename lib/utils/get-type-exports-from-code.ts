@@ -3,16 +3,35 @@ import { stripComments } from "./strip-comments"
 export const getTypeExportsFromCode = (code: string): string[] => {
   const strippedCode = stripComments(code)
   const typeExports: string[] = []
-
-  const exportTypeRegex = /export\s+type\s+(\w+)\s*(?:=|<)/g
-  let match: RegExpExecArray | null
-  while ((match = exportTypeRegex.exec(strippedCode)) !== null) {
-    typeExports.push(match[1])
+  const seen = new Set<string>()
+  const addExport = (name: string) => {
+    if (name && !seen.has(name)) {
+      seen.add(name)
+      typeExports.push(name)
+    }
   }
 
-  const exportInterfaceRegex = /export\s+interface\s+(\w+)/g
-  while ((match = exportInterfaceRegex.exec(strippedCode)) !== null) {
-    typeExports.push(match[1])
+  for (const match of strippedCode.matchAll(/export\s+type\s*\{([^}]+)\}/g)) {
+    for (const specifier of match[1].split(",")) {
+      const cleaned = specifier.trim()
+      if (!cleaned) continue
+      const aliasMatch = cleaned.match(/^(\w+)(?:\s+as\s+(\w+))?$/)
+      if (aliasMatch) {
+        addExport(aliasMatch[2] ?? aliasMatch[1])
+      }
+    }
+  }
+
+  for (const match of strippedCode.matchAll(
+    /export\s+(?:declare\s+)?type\s+(\w+)\s*(?:=|<)/g,
+  )) {
+    addExport(match[1])
+  }
+
+  for (const match of strippedCode.matchAll(
+    /export\s+(?:declare\s+)?interface\s+(\w+)/g,
+  )) {
+    addExport(match[1])
   }
 
   return typeExports

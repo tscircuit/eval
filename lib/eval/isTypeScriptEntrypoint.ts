@@ -3,5 +3,7 @@
  */
 export function isTypeScriptEntrypoint(entrypoint: string | null): boolean {
   if (!entrypoint) return false
-  return entrypoint.endsWith(".ts") || entrypoint.endsWith(".tsx")
+  const normalized = entrypoint.trim().toLowerCase()
+  if (/\.d\.[cm]?ts$/.test(normalized)) return false
+  return /\.(?:[cm]?ts|tsx)$/.test(normalized)
 }
