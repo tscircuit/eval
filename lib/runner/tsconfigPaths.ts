@@ -62,6 +62,18 @@ export function resolveWithTsconfigPaths(opts: {
         return normalizedFilePathMap.get(withExt)!
       }
     }
+    let directoryPath = normalizedCandidate
+    while (directoryPath.endsWith("/")) {
+      directoryPath = directoryPath.slice(0, -1)
+    }
+    if (directoryPath) {
+      for (const ext of extensions) {
+        const indexPath = `${directoryPath}/index.${ext}`
+        if (normalizedFilePathMap.has(indexPath)) {
+          return normalizedFilePathMap.get(indexPath)!
+        }
+      }
+    }
     return null
   }
 
@@ -69,19 +81,20 @@ export function resolveWithTsconfigPaths(opts: {
     // Support patterns like "@src/*" or "utils/*" and also exact matches without "*"
     const hasWildcard = alias.includes("*")
     if (hasWildcard) {
-      const [prefix, suffix] = alias.split("*")
+      const [prefix, suffix = ""] = alias.split("*")
       if (
+        importPath.length < prefix.length + suffix.length ||
         !importPath.startsWith(prefix) ||
-        !importPath.endsWith(suffix || "")
+        !importPath.endsWith(suffix)
       ) {
         continue
       }
       const starMatch = importPath.slice(
         prefix.length,
-        importPath.length - (suffix ? suffix.length : 0),
+        importPath.length - suffix.length,
       )
       for (const target of targets) {
-        const replaced = target.replace("*", starMatch)
+        const replaced = target.replace("*", () => starMatch)
         const candidate =
           baseUrl && !replaced.startsWith("./") && !replaced.startsWith("/")
             ? `${baseUrl}/${replaced}`
@@ -151,6 +164,19 @@ export function resolveWithBaseUrl(opts: {
     }
   }
 
+  let directoryPath = normalizedFilePath
+  while (directoryPath.endsWith("/")) {
+    directoryPath = directoryPath.slice(0, -1)
+  }
+  if (directoryPath) {
+    for (const ext of extensions) {
+      const indexPath = `${directoryPath}/index.${ext}`
+      if (normalizedFilePathMap.has(indexPath)) {
+        return normalizedFilePathMap.get(indexPath)!
+      }
+    }
+  }
+
   return null
 }
 
@@ -164,8 +190,12 @@ export function matchesTsconfigPathPattern(
   for (const [alias] of Object.entries(paths)) {
     const hasWildcard = alias.includes("*")
     if (hasWildcard) {
-      const [prefix, suffix] = alias.split("*")
-      if (importPath.startsWith(prefix) && importPath.endsWith(suffix || "")) {
+      const [prefix, suffix = ""] = alias.split("*")
+      if (
+        importPath.length >= prefix.length + suffix.length &&
+        importPath.startsWith(prefix) &&
+        importPath.endsWith(suffix)
+      ) {
         return true
       }
     } else {

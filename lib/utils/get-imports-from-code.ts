@@ -31,8 +31,8 @@ export const getImportsFromCode = (code: string): string[] => {
     imports.push(reExportMatch[1])
   }
 
-  // Match CommonJS require() calls
-  const requireRegex = /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g
+  // Match CommonJS require() calls (excluding member calls like obj.require())
+  const requireRegex = /(?:^|[^\w$.])require\s*\(\s*['"]([^'"]+)['"]\s*\)/g
   let requireMatch: RegExpExecArray | null = requireRegex.exec(strippedCode)
   while (requireMatch !== null) {
     imports.push(requireMatch[1])

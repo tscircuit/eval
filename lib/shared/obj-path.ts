@@ -30,10 +30,18 @@ export function getObjectPaths(
   return paths
 }
 
+const UNSAFE_PATH_KEYS = new Set(["__proto__", "constructor", "prototype"])
+
 export function getValueAtPath(obj: Record<string, any>, path: string): any {
   const keys = path.split(".")
-  let current = obj
+  let current: any = obj
   for (const key of keys) {
+    if (current == null || typeof current !== "object") {
+      return undefined
+    }
+    if (!Object.prototype.hasOwnProperty.call(current, key)) {
+      return undefined
+    }
     current = current[key]
   }
   return current
@@ -51,6 +59,9 @@ export function setValueAtPath(
   value: any,
 ) {
   const keys = path.split(".")
+  if (keys.some((key) => UNSAFE_PATH_KEYS.has(key))) {
+    return
+  }
   let current = obj
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i]

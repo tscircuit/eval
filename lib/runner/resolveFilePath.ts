@@ -143,8 +143,11 @@ export const resolveFilePathOrThrow = (
     opts,
   )
   if (!resolvedFilePath) {
+    const availablePaths = Array.isArray(fsMapOrAllFilePaths)
+      ? fsMapOrAllFilePaths
+      : Object.keys(fsMapOrAllFilePaths)
     throw new Error(
-      `File not found "${unknownFilePath}", available paths:\n\n${Object.keys(fsMapOrAllFilePaths).join(", ")}`,
+      `File not found "${unknownFilePath}", available paths:\n\n${availablePaths.join(", ")}`,
     )
   }
   return resolvedFilePath
