@@ -18,12 +18,18 @@ export function getPackageJsonEntrypoint(
     // Prefer the browser build when provided because eval runs in a browser-like
     // environment and many CommonJS main files require Node built-ins.
     if (packageJson.browser && typeof packageJson.browser === "object") {
-      const entrypoint = packageJson.module || packageJson.main
-      const normalizedEntrypoint = entrypoint?.replace(/^\.\//, "")
+      const entrypoint = packageJson.module || packageJson.main || "index.js"
+      const normalizedEntrypoint = entrypoint.replace(/^\.\//, "")
       const browserEntrypoint =
-        packageJson.browser[entrypoint] ||
-        packageJson.browser[`./${normalizedEntrypoint}`] ||
-        packageJson.browser[normalizedEntrypoint]
+        (Object.hasOwn(packageJson.browser, entrypoint)
+          ? packageJson.browser[entrypoint]
+          : undefined) ??
+        (Object.hasOwn(packageJson.browser, `./${normalizedEntrypoint}`)
+          ? packageJson.browser[`./${normalizedEntrypoint}`]
+          : undefined) ??
+        (Object.hasOwn(packageJson.browser, normalizedEntrypoint)
+          ? packageJson.browser[normalizedEntrypoint]
+          : undefined)
 
       if (typeof browserEntrypoint === "string") {
         return browserEntrypoint

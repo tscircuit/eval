@@ -28,7 +28,8 @@ export function parseNpmSpecifier(importName: string): ParsedNpmSpecifier {
     let parsedPackageName = packageName
 
     if (versionSeparatorIndex !== -1) {
-      version = packageNameWithVersion.slice(versionSeparatorIndex + 1)
+      version =
+        packageNameWithVersion.slice(versionSeparatorIndex + 1) || "latest"
       parsedPackageName = `${pathParts[0]}/${packageNameWithVersion.slice(
         0,
         versionSeparatorIndex,
@@ -51,7 +52,8 @@ export function parseNpmSpecifier(importName: string): ParsedNpmSpecifier {
 
   if (versionSeparatorIndex !== -1) {
     packageName = packageNameWithVersion.slice(0, versionSeparatorIndex)
-    version = packageNameWithVersion.slice(versionSeparatorIndex + 1)
+    version =
+      packageNameWithVersion.slice(versionSeparatorIndex + 1) || "latest"
   }
 
   const filePath = pathParts.slice(1).join("/")

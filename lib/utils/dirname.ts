@@ -13,6 +13,9 @@ export function dirname(path: string): string {
   // Remove trailing slashes
   const cleanPath = normalizedPath.replace(/\/+$/, "")
 
+  // If the path consisted only of slashes, its directory is root "/"
+  if (!cleanPath && normalizedPath.startsWith("/")) return "/"
+
   // If there are no slashes, return "."
   if (cleanPath.indexOf("/") === -1) return "."
 

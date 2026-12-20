@@ -7,7 +7,7 @@ interface PackageJson {
   main?: string
   module?: string
   browser?: string | Record<string, string | false>
-  exports?: Record<string, ExportValue>
+  exports?: ExportValue | Record<string, ExportValue>
 }
 
 interface NodeResolutionContext {
@@ -111,6 +111,13 @@ function resolvePackageExports(
 ): string | null {
   if (!packageJson.exports) return null
 
+  if (typeof packageJson.exports === "string") {
+    if (remainingPath === "") {
+      return resolveExportPath(nodeModulesPath, packageJson.exports, ctx)
+    }
+    return null
+  }
+
   // Handle default export condition (when no subpath)
   const defaultExport = packageJson.exports["."]
   if (remainingPath === "" && defaultExport) {
@@ -133,10 +140,11 @@ function resolvePackageExports(
     }
   }
 
-  // Handle top-level conditional exports (legacy format)
-  const importExport = packageJson.exports.import
-  if (remainingPath === "" && importExport !== undefined) {
-    const exportPath = resolveConditionalExport(importExport)
+  // Handle top-level conditional exports (shorthand format without ".")
+  if (remainingPath === "") {
+    const exportPath = resolveConditionalExport(
+      packageJson.exports as ExportValue,
+    )
     if (exportPath) {
       const resolved = resolveExportPath(nodeModulesPath, exportPath, ctx)
       if (resolved) return resolved
@@ -197,7 +205,13 @@ function resolveNodeModuleInPath(
     ? moduleParts.slice(0, 2).join("/")
     : moduleParts[0]
   const remainingPath = moduleParts.slice(scope.includes("/") ? 2 : 1).join("/")
-  const nodeModulesPath = `${searchPath === "." ? "" : `${searchPath}/`}node_modules/${scope}`
+  const basePrefix =
+    searchPath === "." || searchPath === ""
+      ? ""
+      : searchPath === "/"
+        ? "/"
+        : `${searchPath}/`
+  const nodeModulesPath = `${basePrefix}node_modules/${scope}`
 
   // Try to find package.json
   const packageJson = findPackageJson(nodeModulesPath, ctx)
@@ -211,13 +225,15 @@ function resolveNodeModuleInPath(
     )
     if (exportsResolution) return exportsResolution
 
-    // Try resolving through main/module fields
-    const entryPointResolution = resolvePackageEntryPoint(
-      nodeModulesPath,
-      packageJson,
-      ctx,
-    )
-    if (entryPointResolution) return entryPointResolution
+    // Try resolving through main/module fields only when importing the package root
+    if (!remainingPath) {
+      const entryPointResolution = resolvePackageEntryPoint(
+        nodeModulesPath,
+        packageJson,
+        ctx,
+      )
+      if (entryPointResolution) return entryPointResolution
+    }
   }
 
   // Try resolving remaining path
@@ -232,6 +248,9 @@ function resolveNodeModuleInPath(
   const parentPath = dirname(searchPath)
   if (parentPath && parentPath !== searchPath) {
     return resolveNodeModuleInPath(parentPath, ctx)
+  }
+  if (searchPath === "/") {
+    return resolveNodeModuleInPath(".", ctx)
   }
 
   return null
