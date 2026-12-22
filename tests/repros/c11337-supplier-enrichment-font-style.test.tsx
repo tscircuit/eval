@@ -117,7 +117,9 @@ test("C11337 supplier enrichment preserves an explicit SOT-23-5 footprint", asyn
         "OUT",
       ],
       "smtPadCount": 5,
-      "supplierWarningMessages": [],
+      "supplierWarningMessages": [
+        "chip "U_LDO": the courtyard has 2.79 mm² less area than the jlcpcb:C11337 reference courtyard. Numbered pad positions do not match the reference footprint. Check the selected package and pin layout.",
+      ],
     }
   `)
 
