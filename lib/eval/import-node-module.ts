@@ -8,6 +8,12 @@ import { getPackageJsonEntrypoint } from "./getPackageJsonEntrypoint"
 import { isDistDirEmpty } from "./isDistDirEmpty"
 import { resolveEntrypointPath } from "./resolveEntrypointPath"
 import { hasPreSuppliedImport } from "./pre-supplied-imports"
+import {
+  createUnavailableNodeBuiltinError,
+  isExplicitNodeBuiltinSpecifier,
+  isNodeBuiltinModule,
+  resolvePreSuppliedNodeBuiltin,
+} from "./node-builtin-modules"
 
 const debug = Debug("tsci:eval:import-node-module")
 
@@ -21,8 +27,15 @@ export const importNodeModule = async (
 ) => {
   const { preSuppliedImports, fsMap } = ctx
 
-  if (hasPreSuppliedImport(preSuppliedImports, importName)) {
+  if (
+    hasPreSuppliedImport(preSuppliedImports, importName) ||
+    resolvePreSuppliedNodeBuiltin(preSuppliedImports, importName)
+  ) {
     return
+  }
+
+  if (isExplicitNodeBuiltinSpecifier(importName)) {
+    throw createUnavailableNodeBuiltinError(importName, ctx)
   }
 
   // Only run validation if package.json exists (can't validate without it)
@@ -31,6 +44,9 @@ export const importNodeModule = async (
   if (hasPackageJson) {
     // Step 1: Check if the package is declared in package.json
     if (!isPackageDeclaredInPackageJson(importName, fsMap, opts)) {
+      if (isNodeBuiltinModule(importName)) {
+        throw createUnavailableNodeBuiltinError(importName, ctx)
+      }
       throw new Error(
         `Node module imported but not in package.json "${importName}"\n\n${ctx.logger.stringifyLogs()}`,
       )
