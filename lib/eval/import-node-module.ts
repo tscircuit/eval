@@ -8,6 +8,12 @@ import { getPackageJsonEntrypoint } from "./getPackageJsonEntrypoint"
 import { isDistDirEmpty } from "./isDistDirEmpty"
 import { resolveEntrypointPath } from "./resolveEntrypointPath"
 import { hasPreSuppliedImport } from "./pre-supplied-imports"
+import {
+  createUnavailableNodeBuiltinError,
+  isExplicitNodeProtocolSpecifier,
+  isNodeBuiltinModule,
+  stripNodeProtocolPrefix,
+} from "./node-builtin-modules"
 
 const debug = Debug("tsci:eval:import-node-module")
 
@@ -27,25 +33,32 @@ export const importNodeModule = async (
 
   // Only run validation if package.json exists (can't validate without it)
   const hasPackageJson = !!fsMap["package.json"]
+  const isExplicitBuiltin = isExplicitNodeProtocolSpecifier(importName)
+  const isBuiltin = isNodeBuiltinModule(importName)
+  const resolvedNodeModulePath = isExplicitBuiltin
+    ? null
+    : resolveNodeModule(importName, ctx.fsMap, opts.cwd || "")
+  const platform = ctx.circuit?.platform
 
-  if (hasPackageJson) {
+  if (hasPackageJson && !isExplicitBuiltin) {
     // Step 1: Check if the package is declared in package.json
     if (!isPackageDeclaredInPackageJson(importName, fsMap, opts)) {
-      throw new Error(
-        `Node module imported but not in package.json "${importName}"\n\n${ctx.logger.stringifyLogs()}`,
-      )
+      if (isBuiltin && !resolvedNodeModulePath) {
+        if (!platform?.nodeModulesResolver) {
+          throw createUnavailableNodeBuiltinError(importName, ctx, opts)
+        }
+      } else {
+        throw new Error(
+          `Node module imported but not in package.json "${importName}"\n\n${ctx.logger.stringifyLogs()}`,
+        )
+      }
     }
   }
 
-  const nodeModuleDir = hasPackageJson
-    ? getNodeModuleDirectory(importName, fsMap)
-    : null
-
-  const resolvedNodeModulePath = resolveNodeModule(
-    importName,
-    ctx.fsMap,
-    opts.cwd || "",
-  )
+  const nodeModuleDir =
+    hasPackageJson && !isExplicitBuiltin
+      ? getNodeModuleDirectory(importName, fsMap)
+      : null
 
   // Only run Steps 2-4 if package exists in node_modules (after resolver attempts)
   if (hasPackageJson && resolvedNodeModulePath) {
@@ -84,19 +97,26 @@ export const importNodeModule = async (
       }
     }
 
-    const platform = ctx.circuit?.platform
     if (platform?.nodeModulesResolver) {
       debug(`Attempting to resolve "${importName}" using nodeModulesResolver`)
 
       try {
-        const fileContent = await platform.nodeModulesResolver(importName)
+        let fileContent = await platform.nodeModulesResolver(importName)
+        if (!fileContent && isExplicitBuiltin) {
+          fileContent = await platform.nodeModulesResolver(
+            stripNodeProtocolPrefix(importName),
+          )
+        }
 
         if (fileContent) {
           debug(`Successfully resolved "${importName}" via nodeModulesResolver`)
 
           // Add the resolved content to fsMap with a synthetic path
           // Add .ts extension to ensure it's treated as a module file
-          const syntheticPath = `node_modules/${importName}.ts`
+          const normalizedSpecifier = isExplicitBuiltin
+            ? `__node_builtin__/${stripNodeProtocolPrefix(importName)}`
+            : importName
+          const syntheticPath = `node_modules/${normalizedSpecifier}.ts`
           ctx.fsMap[syntheticPath] = fileContent
 
           // Import the file using the normal flow
@@ -108,6 +128,12 @@ export const importNodeModule = async (
           // Also map without node_modules prefix
           const unprefixedPath = syntheticPath.replace(/^node_modules\//, "")
           preSuppliedImports[unprefixedPath] = preSuppliedImports[syntheticPath]
+          if (isBuiltin) {
+            const bare = stripNodeProtocolPrefix(importName)
+            preSuppliedImports[bare] = preSuppliedImports[syntheticPath]
+            preSuppliedImports[`node:${bare}`] =
+              preSuppliedImports[syntheticPath]
+          }
 
           return
         }
@@ -116,6 +142,10 @@ export const importNodeModule = async (
       } catch (error) {
         debug(`nodeModulesResolver failed for "${importName}":`, error)
       }
+    }
+
+    if (isBuiltin) {
+      throw createUnavailableNodeBuiltinError(importName, ctx, opts)
     }
 
     throw new Error(`Node module "${importName}" not found`)

@@ -31,6 +31,8 @@ export interface CircuitRunnerConfiguration {
   easyEdaProxyConfig?: EasyEdaProxyConfig
   /** Serializable base URLs for the default parts engine. */
   partsEngineOptions?: PartsEngineOptions
+  /** Optional host-provided modules made available during evaluation. */
+  preSuppliedImports?: Record<string, any>
 }
 
 export interface WebWorkerConfiguration extends CircuitRunnerConfiguration {

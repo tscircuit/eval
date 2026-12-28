@@ -67,6 +67,9 @@ export function createExecutionContext(
 
   const logs: Array<{ msg: string }> = []
 
+  const { preSuppliedImports: extraPreSuppliedImports, ...restConfig } =
+    webWorkerConfiguration
+
   return {
     fsMap: {},
     entrypoint: "",
@@ -90,11 +93,12 @@ export function createExecutionContext(
       // This is usually used as a type import, we can remove the shim when we
       // ignore type imports in getImportsFromCode
       "@tscircuit/props": {},
+      ...extraPreSuppliedImports,
     },
     circuit,
     tsConfig: null,
     importStack: [],
     currentlyImporting: new Set<string>(),
-    ...webWorkerConfiguration,
+    ...restConfig,
   }
 }
