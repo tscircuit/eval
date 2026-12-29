@@ -17,6 +17,12 @@ import { isDistDirEmpty } from "./isDistDirEmpty"
 import { resolveEntrypointPath } from "./resolveEntrypointPath"
 import { resolveRelativePath } from "lib/utils/resolveRelativePath"
 import { hasPreSuppliedImport } from "./pre-supplied-imports"
+import {
+  createUnavailableNodeBuiltinError,
+  isExplicitNodeBuiltinSpecifier,
+  isNodeBuiltinModule,
+  resolvePreSuppliedNodeBuiltin,
+} from "./node-builtin-modules"
 import { parseNpmSpecifier } from "lib/utils/npm-cdn-urls"
 
 const debug = Debug("tsci:eval:import-eval-path")
@@ -109,6 +115,15 @@ export async function importEvalPath(
   if (hasPreSuppliedImport(preSuppliedImports, importName)) {
     ctx.logger.info(`Import "${importName}" in preSuppliedImports[1]`)
     return
+  }
+  if (resolvePreSuppliedNodeBuiltin(preSuppliedImports, importName)) {
+    ctx.logger.info(
+      `Import "${importName}" resolved from preSuppliedImports as Node built-in`,
+    )
+    return
+  }
+  if (isExplicitNodeBuiltinSpecifier(importName)) {
+    throw createUnavailableNodeBuiltinError(importName, ctx)
   }
   if (
     importName.startsWith("./") &&
@@ -292,6 +307,15 @@ export async function importEvalPath(
         await importNodeModule(importName, ctx, depth)
         return
       } catch (error) {
+        if (
+          isNodeBuiltinModule(importName) &&
+          ctx.fsMap["package.json"] &&
+          !isPackageDeclaredInPackageJson(importName, ctx.fsMap, {
+            cwd: opts.cwd,
+          })
+        ) {
+          throw error
+        }
         ctx.logger.info(
           `nodeModulesResolver failed for "${importName}", falling back to npm CDN`,
         )
@@ -316,9 +340,20 @@ export async function importEvalPath(
         cwd: opts.cwd,
       })
     ) {
+      if (isNodeBuiltinModule(importName)) {
+        throw createUnavailableNodeBuiltinError(importName, ctx)
+      }
       throw new Error(
         `Node module imported but not in package.json "${importName}"\n\n${ctx.logger.stringifyLogs()}`,
       )
+    }
+
+    if (
+      isNodeBuiltinModule(importName) &&
+      !ctx.fsMap["package.json"] &&
+      !opts.cwd?.includes("node_modules/")
+    ) {
+      throw createUnavailableNodeBuiltinError(importName, ctx)
     }
 
     // Step 2: Check if node_modules directory exists (only if not found locally yet)
