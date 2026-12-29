@@ -7,6 +7,9 @@ const { getPlatformConfig } = (await import(
 const { CircuitRunner } = (await import(
   new URL("../dist/eval/index.js", import.meta.url).href
 )) as typeof import("../lib/runner")
+const { CircuitRunner: RunnerSubpathCircuitRunner } = (await import(
+  new URL("../dist/runner/index.js", import.meta.url).href
+)) as typeof import("../lib/runner")
 const { CircuitRunner: LibraryCircuitRunner } = (await import(
   new URL("../dist/lib/index.js", import.meta.url).href
 )) as typeof import("../lib/runner")
@@ -17,7 +20,11 @@ const code = `circuit.add(<board width="10mm" height="10mm" routingDisabled fabr
   <via name="large" pcbX={2} holeDiameter="0.4mm" outerDiameter="0.7mm" fromLayer="top" toLayer="bottom" />
 </board>)`
 
-for (const Runner of [CircuitRunner, LibraryCircuitRunner]) {
+for (const Runner of [
+  CircuitRunner,
+  RunnerSubpathCircuitRunner,
+  LibraryCircuitRunner,
+]) {
   const runner = new Runner()
   try {
     await runner.execute(code)
