@@ -33,6 +33,36 @@ export function getTsConfig(
   }
 }
 
+const resolveCandidateWithExtensionsOrIndex = (
+  candidate: string,
+  normalizedFilePathMap: Map<string, string>,
+  extensions: string[],
+): string | null => {
+  const normalizedCandidate = normalizeFilePath(candidate)
+  if (normalizedFilePathMap.has(normalizedCandidate)) {
+    return normalizedFilePathMap.get(normalizedCandidate)!
+  }
+  for (const ext of extensions) {
+    const withExt = `${normalizedCandidate}.${ext}`
+    if (normalizedFilePathMap.has(withExt)) {
+      return normalizedFilePathMap.get(withExt)!
+    }
+  }
+  let directoryPath = normalizedCandidate
+  while (directoryPath.endsWith("/")) {
+    directoryPath = directoryPath.slice(0, -1)
+  }
+  if (directoryPath) {
+    for (const ext of extensions) {
+      const indexPath = `${directoryPath}/index.${ext}`
+      if (normalizedFilePathMap.has(indexPath)) {
+        return normalizedFilePathMap.get(indexPath)!
+      }
+    }
+  }
+  return null
+}
+
 export function resolveWithTsconfigPaths(opts: {
   importPath: string
   normalizedFilePathMap: Map<string, string>
@@ -51,19 +81,12 @@ export function resolveWithTsconfigPaths(opts: {
   if (!paths) return null
   const baseUrl = tsConfig?.compilerOptions?.baseUrl || "."
 
-  const tryResolveCandidate = (candidate: string) => {
-    const normalizedCandidate = normalizeFilePath(candidate)
-    if (normalizedFilePathMap.has(normalizedCandidate)) {
-      return normalizedFilePathMap.get(normalizedCandidate)!
-    }
-    for (const ext of extensions) {
-      const withExt = `${normalizedCandidate}.${ext}`
-      if (normalizedFilePathMap.has(withExt)) {
-        return normalizedFilePathMap.get(withExt)!
-      }
-    }
-    return null
-  }
+  const tryResolveCandidate = (candidate: string) =>
+    resolveCandidateWithExtensionsOrIndex(
+      candidate,
+      normalizedFilePathMap,
+      extensions,
+    )
 
   for (const [alias, targets] of Object.entries(paths)) {
     // Support patterns like "@src/*" or "utils/*" and also exact matches without "*"
@@ -138,20 +161,12 @@ export function resolveWithBaseUrl(opts: {
   // Clean up multiple slashes and leading dots
   filePathToResolve = filePathToResolve.replace(/\/+/g, "/") // Replace multiple slashes with single slash
   filePathToResolve = filePathToResolve.replace(/\/\.\//g, "/") // Replace /./ with /
-  const normalizedFilePath = normalizeFilePath(filePathToResolve)
 
-  if (normalizedFilePathMap.has(normalizedFilePath)) {
-    return normalizedFilePathMap.get(normalizedFilePath)!
-  }
-
-  for (const ext of extensions) {
-    const withExt = `${normalizedFilePath}.${ext}`
-    if (normalizedFilePathMap.has(withExt)) {
-      return normalizedFilePathMap.get(withExt)!
-    }
-  }
-
-  return null
+  return resolveCandidateWithExtensionsOrIndex(
+    filePathToResolve,
+    normalizedFilePathMap,
+    extensions,
+  )
 }
 
 export function matchesTsconfigPathPattern(
